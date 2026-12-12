@@ -1,0 +1,28 @@
+.pot-receipt-compare { display: grid; gap: 16px; }
+.pot-receipt-compare :is(h1, h2, h3, h4, p, ul) { margin: 0; }
+.pot-receipt-compare ul { display: grid; gap: 16px; padding: 0; list-style: none; }
+.pot-receipt-compare li { display: grid; gap: 8px; }
+.pot-receipt-compare__form { display: grid; gap: 8px; justify-items: start; }
+.pot-receipt-compare__form input:not([type="hidden"]) {
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  min-height: var(--pot-tap);
+  padding: 8px 12px;
+  border: 1px solid var(--pot-line-strong);
+  border-radius: var(--pot-r-sm);
+  color: var(--pot-text);
+  background: var(--pot-bg);
+}
+.pot-receipt-compare__pair { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pot-receipt-compare__pair > section {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: var(--pot-card-pad);
+  border-radius: var(--pot-r-sm);
+  background: var(--pot-surface-2);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .pot-receipt-compare__pair { grid-template-columns: minmax(0, 1fr); }
+}

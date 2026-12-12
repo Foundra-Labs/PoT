@@ -1,0 +1,12 @@
+{
+  "slot": 476843998,
+  "wallet": {
+    "address": "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58",
+    "accountOwner": "11111111111111111111111111111111"
+  },
+  "vault": {
+    "tokenAccount": "F98yNCvqqBhbJLKijvFRj4ZJduG85W6NeuhtM2fcgZra",
+    "tokenOwner": "DTa2dU78o4giffvDbNBavcQcBto9a5roAwiY5d8USDuo",
+    "accountOwner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1793911310425,
+      "tag": "0000_clammy_shatterstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794736598377,
+      "tag": "0001_arcade_rounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796064182747,
+      "tag": "0002_site_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796065141635,
+      "tag": "0003_scan_attempts",
+      "breakpoints": true
+    }
+  ]
+}

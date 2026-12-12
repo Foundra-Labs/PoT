@@ -1,0 +1,47 @@
+{
+  "data": {
+    "id": "solana_BWabxsjy6CuB27AQ5F877XXnZjb2q6fwttMhezWjpump",
+    "type": "token",
+    "attributes": {
+      "address": "BWabxsjy6CuB27AQ5F877XXnZjb2q6fwttMhezWjpump",
+      "name": "Santa Claudia",
+      "symbol": "S-CLAUDIA",
+      "image_url": "https://assets.geckoterminal.com/cd4xd731cw8c6mnsj84gsc65xhx2",
+      "decimals": 6,
+      "gt_score": 80.51948051948052,
+      "gt_score_details": {
+        "pool": 65.714,
+        "transaction": 100.0,
+        "creation": 0.0,
+        "info": 80.0,
+        "holders": 86.25
+      },
+      "gt_verified": false,
+      "holders": {
+        "count": 8979,
+        "distribution_percentage": {
+          "top_10": "23.1137",
+          "11_20": "20.9704",
+          "21_40": "26.9956",
+          "rest": "28.9203"
+        },
+        "last_updated": "2026-12-03T04:43:36Z"
+      },
+      "mint_authority": "no",
+      "freeze_authority": "no",
+      "is_honeypot": "unknown",
+      "developer_address": "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58",
+      "developer_holding_percentage": "0.0",
+      "launchpad_details": {
+        "graduation_percentage": 100.0,
+        "completed": true,
+        "completed_at": "2026-12-03T01:29:56.000Z",
+        "migrated_destination_pool_address": "DTa2dU78o4giffvDbNBavcQcBto9a5roAwiY5d8USDuo"
+      },
+      "twitter_handle": "s_claudia_coin",
+      "websites": [
+        "https://santaclaudia.site"
+      ]
+    }
+  }
+}

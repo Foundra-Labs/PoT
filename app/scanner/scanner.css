@@ -1,0 +1,25 @@
+.scan-card { background: linear-gradient(180deg, var(--pot-surface-1), #0f1513); border: 1px solid var(--pot-line); border-radius: var(--pot-r-lg); box-shadow: var(--pot-shadow-1); padding: 24px; display: grid; gap: 16px; }
+.scan-card h1 { margin: 0; font-size: var(--pot-fs-h2); letter-spacing: var(--pot-tracking-head); font-weight: 600; }
+.scan-upsell p { margin: 0; color: var(--pot-text-2); max-width: 42ch; }
+.scan-cta { justify-self: start; min-height: var(--pot-tap); display: inline-flex; align-items: center; padding: 0 18px; border-radius: var(--pot-r-sm); background: var(--pot-brand-500); color: #0b1710; font-weight: 600; text-decoration: none; }
+.scan-tabs { display: flex; gap: 8px; }
+.scan-tabs button { min-height: 36px; padding: 0 14px; border-radius: var(--pot-r-pill); border: 1px solid var(--pot-line-strong); background: var(--pot-surface-2); color: var(--pot-text-2); font-weight: 600; }
+.scan-tabs button[aria-selected="true"] { background: var(--pot-brand-500); color: #0b1710; border-color: transparent; }
+.scan-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.scan-rows li { border: 1px solid var(--pot-line); border-radius: var(--pot-r-md); background: var(--pot-bg-raised); padding: 12px 14px; }
+.scan-rows a { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; text-decoration: none; color: inherit; }
+.scan-rows strong { font-weight: 650; }
+.scan-up { color: var(--pot-brand-400); }
+.scan-down { color: #f0a0a0; }
+.scan-level { font-size: var(--pot-fs-small); color: var(--pot-text-2); }
+.scan-green { color: var(--pot-brand-400); }
+.scan-reasons { margin: 8px 0 0; padding-left: 18px; color: var(--pot-text-2); font-size: var(--pot-fs-small); }
+.scan-empty { margin: 0; color: var(--pot-text-2); }
+.scan-credit, .scan-asof { margin: 0; color: var(--pot-text-3); font-size: var(--pot-fs-small); }
+.scan-tabs button { transition: background var(--pot-dur-1) var(--pot-ease-out), color var(--pot-dur-1) var(--pot-ease-out), border-color var(--pot-dur-1) var(--pot-ease-out); }
+.scan-rows li { transition: border-color var(--pot-dur-1) var(--pot-ease-out), background var(--pot-dur-1) var(--pot-ease-out); }
+.scan-rows a:hover, .scan-rows a:focus-visible { background: transparent; }
+.scan-rows li:hover { border-color: var(--pot-line-strong); background: var(--pot-surface-1); }
+.scan-rows b, .scan-up, .scan-down, .scan-asof { font-variant-numeric: tabular-nums; }
+.scan-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--pot-text-2); }
+.scan-empty { padding: 14px; border: 1px dashed var(--pot-line-strong); border-radius: var(--pot-r-md); }

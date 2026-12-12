@@ -1,0 +1,16 @@
+**/node_modules
+.git
+.env*
+**/*.pem
+**/*keypair*.json
+**/*secret*.json
+**/data
+**/output
+work
+outputs
+dist
+.sites-runtime
+.wrangler
+.next
+.vinext
+public/open-source

@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /setup
+Disallow: /mcp
+Disallow: /daily-deep-scan
+Disallow: /cases/
+
+Sitemap: https://proofoftouch.com/sitemap.xml

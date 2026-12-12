@@ -1,0 +1,30 @@
+.report { width:min(100% - 2rem, 48rem); margin:1.5rem auto 3rem; color:var(--pot-text,#f1eff7); }
+.report nav,.actions { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.report nav { margin-bottom:1rem; }
+.report a { color:var(--pot-link,#c6b7ff); text-decoration:underline; text-underline-offset:.16em; }
+.report button { border:1px solid #5e5178; border-radius:.4rem; padding:.6rem .8rem; background:#282138; color:#ede4ff; cursor:pointer; }
+.report button:disabled { opacity:.5; cursor:wait; }
+.panel { border:1px solid #3a3549; border-radius:.7rem; background:#191921; padding:clamp(1rem,4vw,1.6rem); margin-bottom:.75rem; }
+.report h1 { font-size:clamp(1.65rem,6vw,2.4rem); letter-spacing:-.035em; }
+.report h2 { margin:.85rem 0 .45rem; font-size:1.15rem; font-weight:650; }
+.report p,.report li { margin:.5rem 0; line-height:1.5; }
+.report small,.meta { color:var(--pot-muted,#b5aec4); }
+.report small { display:block; }
+.report ul { padding-left:1.2rem; list-style:disc; }
+.report details { border-top:1px solid #3a3549; margin-top:.75rem; padding-top:.65rem; }
+.report summary { cursor:pointer; font-weight:600; }
+.address { overflow-wrap:anywhere; }
+.spend { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.5rem; }
+.spend div,.evidence li { padding:.65rem .75rem; background:#22212d; border-radius:.35rem; }
+.report .evidence { padding-left:0; list-style:none; }
+.evidence strong,.evidence a { display:block; }
+.evidence p a { display:inline; }
+.alert { color:#ffc4d0; }
+.match summary { overflow-wrap:anywhere; }
+.match summary span { color:var(--pot-muted,#b5aec4); }
+.report .pairs { list-style:none; padding:0; }
+.pairs li { display:flex; gap:.25rem 1rem; flex-wrap:wrap; align-items:baseline; padding:.45rem 0; border-bottom:1px solid #3a3549; }
+.timeline { margin:.5rem 0; overflow-wrap:anywhere; scroll-margin-top:1rem; }
+.timeline ol { padding-left:1.35rem; list-style:decimal; }
+.timeline li { padding:.3rem 0; border-bottom:1px solid #3a3549; }
+.timeline time { font-variant-numeric:tabular-nums; }

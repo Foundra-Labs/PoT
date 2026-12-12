@@ -1,0 +1,10 @@
+.scope {
+  min-width:0; max-width:100%;
+  --row-text:9pt; --row-sub:9pt; --row-title:9pt; --row-fact:9pt;
+  --row-inline:5px; --row-block:3px; --row-table:1160px; --row-identity:158px;
+  --row-gap:4px; --row-icon:24px; --row-action:30px;
+}
+@media(max-width:700px){.scope{--row-identity:132px}}
+.fit{display:flex;justify-content:flex-end;padding:3px 5px}
+.tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;padding:3px 8px;min-height:25px;border-bottom:1px solid var(--pot-line);color:var(--pot-text-3);font-size:11px}
+.tools button,.fit button{border:1px solid var(--pot-line);border-radius:5px;color:var(--pot-brand-500);background:var(--pot-surface-1);padding:3px 8px;font:inherit;font-size:9pt;cursor:pointer}

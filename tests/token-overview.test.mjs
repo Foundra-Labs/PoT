@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {encode58} from '../lib/proof/core.mjs';
+import {overviewTarget,overviewTargetFromSearch,tokenOverviewHref,verifiedTokenBalance} from '../lib/proof/token-overview.mjs';
+import {recentPoolReport} from '../lib/proof/chain-billing.mjs';
+import {sqliteAdapter} from '../services/sqlite.mjs';
+import {EvidenceStore} from '../lib/proof/store.mjs';
+const pk=n=>encode58(new Uint8Array(32).fill(n)),mint=pk(1),pool=pk(2),wallet=pk(3);
+const classic='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const id='2dd778bf-54f0-4430-8ffc-533fdc7cd1bc';
+test('the hub builds exact deep links without mixing pairs or ambiguous token identities',()=>{
+  const link=tokenOverviewHref({network:'solana',mint,pool},id);
+  const url=new URL(link,'https://proof.example');
+  assert.equal(url.searchParams.get('view'),'overview');
+  assert.equal(url.searchParams.get('scan'),id);
+  assert.deepEqual(overviewTargetFromSearch(url.search),{network:'solana',mint,pool});
+  assert.equal(overviewTarget('solana',mint,mint),null);
+  assert.equal(overviewTarget('solana','invalid',pool),null);
+  const evmMint='0x'+'aB'.repeat(20),evmPool='0x'+'12'.repeat(32);
+  assert.deepEqual(overviewTarget('robinhood',evmMint,evmPool),{network:'robinhood',mint:evmMint.toLowerCase(),pool:evmPool});
+});
+test('KOL balances use positive finalized token accounts for the exact owner and mint, never trade signals',()=>{
+  const account=(p,amount,info={})=>({pubkey:pk(p),account:{owner:classic,data:{parsed:{type:'account',info:{owner:wallet,mint,state:'initialized',tokenAmount:{amount,decimals:6},...info}}}}});
+  assert.equal(verifiedTokenBalance({value:[account(4,'1200300'),account(5,'5000000')]},mint,wallet),'6.2003');
+  assert.equal(verifiedTokenBalance({value:[]},mint,wallet),null);
+  assert.equal(verifiedTokenBalance({value:[account(4,'0')]},mint,wallet),null);
+  assert.throws(()=>verifiedTokenBalance({value:[account(4,'10',{owner:pk(9)})]},mint,wallet));
+  assert.throws(()=>verifiedTokenBalance({value:[account(4,'10',{mint:pk(9)})]},mint,wallet));
+  assert.throws(()=>verifiedTokenBalance({value:[account(4,'10'),account(4,'10')]},mint,wallet));
+  assert.throws(()=>verifiedTokenBalance({value:[account(4,'18446744073709551616')]},mint,wallet));
+});
+test('an exact saved pool can be found by account without admitting an adjacent pool, wallet, or pending job',async t=>{
+  const db=sqliteAdapter();t.after(()=>db.database.close());
+  db.database.exec('CREATE TABLE system_state(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL)');
+  const store=new EvidenceStore(db);
+  const target={network:'solana',mint,pool};
+  await store.putState('chain-scan-job:owner:'+id,{id,status:'completed',results:[{chain:'solana',windows:{h1:{rows:[{mint,pool}]}}}]});
+  assert.equal(await recentPoolReport(store,'owner',target),id);
+  assert.equal(await recentPoolReport(store,'another',target),null);
+  assert.equal(await recentPoolReport(store,'owner',{...target,pool:pk(9)}),null);
+  assert.equal(await recentPoolReport(store,'owner',{...target,network:'bsc'}),null);
+  await store.putState('chain-scan-job:owner:'+id,{id,status:'pending',results:[{chain:'solana',tokens:[{mint,pool}]}]});
+  assert.equal(await recentPoolReport(store,'owner',target),null);
+});

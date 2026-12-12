@@ -1,0 +1,3 @@
+import {lookupNames} from '@/lib/proof/identity-live';
+export const dynamic='force-dynamic';
+export async function GET(request:Request){try{const params=new URL(request.url).searchParams,q=params.get('q')||'';if(q.length>100)return Response.json({error:'Search is too long.'},{status:400});return Response.json(await lookupNames(q,{publicProfiles:params.get('expand')==='1'}),{headers:{'Cache-Control':'private, no-store'}});}catch(error){console.warn('Wallet directory lookup failed',error instanceof Error?error.message:'Unexpected directory response');return Response.json({records:[],total:0,status:'unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});}}

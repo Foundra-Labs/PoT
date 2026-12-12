@@ -1,0 +1,14 @@
+services:
+  indexer:
+    build:
+      context: ..
+      dockerfile: services/indexer.Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    volumes:
+      - stream-state:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+volumes:
+  stream-state:

@@ -1,0 +1,17 @@
+.page{max-width:880px;margin:0 auto;padding:clamp(20px,5vw,56px) 18px 56px;color:var(--pot-ink,#f1f2f6);line-height:1.6}
+.hero,.section{background:linear-gradient(180deg,var(--pot-surface-1,#111816),#0f1513);border:1px solid var(--pot-line,rgba(236,244,238,.1));border-radius:var(--pot-r-lg,20px);box-shadow:var(--pot-shadow-1);padding:clamp(16px,4vw,32px)}
+.section{margin-top:14px;scroll-margin-top:12px}
+.hero h1,.section h2{margin:0;line-height:1.15;letter-spacing:-.02em}
+.hero h1{font-size:clamp(2rem,5vw,3rem)}
+.section h2{font-size:clamp(1.2rem,3vw,1.6rem)}
+.hero p,.section p{margin:.65em 0 0}
+.hero .eyebrow{font-size:.75rem;letter-spacing:.12em;font-weight:750;margin:1.4em 0 .5em}
+.page a{color:var(--pot-link,#9ce1ff);text-decoration:underline;text-underline-offset:.18em}
+.page a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.hero nav{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
+.hero nav a{padding:8px 0}
+.sourceList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px 16px;margin:14px 0}
+.sourceList div{min-width:0;border-top:1px solid var(--pot-line,#303644);padding:10px 0}
+.sourceList dt{font-weight:700}
+.sourceList dd{margin:.25em 0 0}
+.section>a{display:inline-block;margin-top:10px}

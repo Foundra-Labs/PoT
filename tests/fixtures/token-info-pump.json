@@ -1,0 +1,40 @@
+{
+  "data": {
+    "id": "solana_E7hbsyd9RxPLsByZTR6PQ2yg7k9bbPyEeuD7baBppump",
+    "type": "token",
+    "attributes": {
+      "address": "E7hbsyd9RxPLsByZTR6PQ2yg7k9bbPyEeuD7baBppump",
+      "name": "Gucci Rick",
+      "symbol": "RICK",
+      "image_url": "https://assets.geckoterminal.com/usdiek4dx2i4wlybq88tspylekgi",
+      "decimals": 6,
+      "gt_score": 19.74025974025974,
+      "gt_score_details": {
+        "pool": 28.571,
+        "transaction": 0.0,
+        "creation": 0.0,
+        "info": 20.0,
+        "holders": 31.25
+      },
+      "gt_verified": false,
+      "holders": {
+        "count": null,
+        "distribution_percentage": null,
+        "last_updated": null
+      },
+      "mint_authority": "no",
+      "freeze_authority": "no",
+      "is_honeypot": "unknown",
+      "developer_address": "D4h4oACsa1XJ8FfACmP3FQ6Vw68ysFhv5KSzc6781Tku",
+      "developer_holding_percentage": "0.0",
+      "launchpad_details": {
+        "graduation_percentage": null,
+        "completed": false,
+        "completed_at": null,
+        "migrated_destination_pool_address": null
+      },
+      "twitter_handle": null,
+      "websites": []
+    }
+  }
+}

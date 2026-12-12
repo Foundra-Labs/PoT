@@ -1,0 +1,39 @@
+{
+  "data": {
+    "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "type": "token",
+    "attributes": {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "name": "Jupiter",
+      "symbol": "JUP",
+      "image_url": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+      "decimals": 6,
+      "gt_score": 89.6103896103896,
+      "gt_score_details": {
+        "pool": 85.714,
+        "transaction": 100.0,
+        "creation": 100.0,
+        "info": 100.0,
+        "holders": 87.5
+      },
+      "gt_verified": true,
+      "holders": {
+        "count": 825272,
+        "distribution_percentage": {
+          "top_10": "64.6308",
+          "11_20": "6.4357",
+          "21_40": "5.6484",
+          "rest": "23.2851"
+        },
+        "last_updated": "2026-12-03T04:42:41Z"
+      },
+      "mint_authority": "no",
+      "freeze_authority": "no",
+      "is_honeypot": "unknown",
+      "developer_address": "PKEzqpwi8GinpsKmUmFFsxhFRa751aZZfJkaN6UjDF2",
+      "developer_holding_percentage": "0.0",
+      "twitter_handle": "JupiterExchange",
+      "websites": []
+    }
+  }
+}

@@ -1,0 +1,153 @@
+/* Dark only. Seeker widths (360 / 390 / 412) stay inside the viewport. */
+.shareTrigger {
+  min-height: 44px;
+  min-width: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+.shareBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 12px;
+  background: rgba(3, 6, 5, 0.72);
+  color-scheme: dark;
+  overflow: auto;
+}
+
+.shareDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: min(420px, 100%);
+  min-width: 0;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--pot-line-strong, rgba(236, 244, 238, 0.14));
+  border-radius: 20px;
+  background: var(--pot-surface-1, #111816);
+  color: var(--pot-text, #eef4ef);
+  color-scheme: dark;
+  box-shadow: var(--pot-shadow-3, 0 24px 64px -16px rgba(0, 0, 0, 0.8));
+}
+
+.shareDialog :focus-visible {
+  outline: 2px solid var(--pot-brand-500, #b6d79c);
+  outline-offset: 2px;
+}
+
+.shareBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.shareTitle {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.sharePreview {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  object-fit: contain;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #0d1311;
+}
+
+.shareCredits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--pot-text-2, #aebcb4);
+}
+
+.shareCredits a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--pot-brand-500, #b6d79c);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
+}
+
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shareAction {
+  flex: 1 1 calc(50% - 8px);
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border: 1px solid var(--pot-line-strong, rgba(236, 244, 238, 0.14));
+  border-radius: 10px;
+  background: var(--pot-surface-2, #172019);
+  color: var(--pot-text, #eef4ef);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.shareStatus {
+  flex: 1 0 100%;
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--pot-text, #eef4ef);
+}
+
+@media (forced-colors: active) {
+  .shareDialog :focus-visible {
+    outline: 2px solid CanvasText;
+  }
+}

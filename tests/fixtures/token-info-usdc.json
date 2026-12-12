@@ -1,0 +1,41 @@
+{
+  "data": {
+    "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "type": "token",
+    "attributes": {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "name": "USD Coin",
+      "symbol": "USDC",
+      "image_url": "https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+      "decimals": 6,
+      "gt_score": 79.22077922077922,
+      "gt_score_details": {
+        "pool": 57.143,
+        "transaction": 100.0,
+        "creation": 0.0,
+        "info": 100.0,
+        "holders": 87.5
+      },
+      "gt_verified": true,
+      "holders": {
+        "count": 9632998,
+        "distribution_percentage": {
+          "top_10": "38.4729",
+          "11_20": "5.3343",
+          "21_40": "5.0783",
+          "rest": "51.1145"
+        },
+        "last_updated": "2026-12-03T04:45:05Z"
+      },
+      "mint_authority": "yes",
+      "freeze_authority": "yes",
+      "is_honeypot": "unknown",
+      "developer_address": null,
+      "developer_holding_percentage": null,
+      "twitter_handle": null,
+      "websites": [
+        "https://www.circle.com/en/usdc"
+      ]
+    }
+  }
+}
