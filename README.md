@@ -12,7 +12,7 @@ Open [proofoftouch.com](https://proofoftouch.com/). Paste a mint, or open `/t/<m
 
 The homepage search and the live trending row.
 
-![Token health verdict for Heartbeat, with the holder evidence and CoinGecko and Solana RPC credits](docs/screenshots/token-health.png)
+![Token health verdict for Jupiter (JUP), with the holder evidence and CoinGecko and Solana RPC credits](docs/screenshots/token-health.png)
 
 A token check opened from that trending row: the verdict, the evidence behind it, and the source credits.
 
@@ -20,7 +20,7 @@ A token check opened from that trending row: the verdict, the evidence behind it
 
 Wallet health before a wallet is checked. The example card is the layout only. Pasting an address runs the briefing on this same page.
 
-![Dated Heartbeat receipt with the verdict, evidence links, and the CoinGecko API credit](docs/screenshots/dated-receipt.png)
+![Dated Jupiter (JUP) receipt with the verdict, evidence links, and the CoinGecko API credit](docs/screenshots/dated-receipt.png)
 
 A dated receipt saved from that token. The snapshot keeps the verdict, the evidence links, and the CoinGecko API credit.
 
@@ -39,7 +39,7 @@ A dated receipt saved from that token. The snapshot keeps the verdict, the evide
 
 A figure is credited from the host that served it. CoinGecko Pro is "Data by CoinGecko API" and links to https://www.coingecko.com/en/api. A public GeckoTerminal response is "On-chain data provided by GeckoTerminal" and links to https://www.geckoterminal.com. Turn on "Show the API" (`?api=1`) to see the endpoint, fetch time, and cache age beside each figure.
 
-CoinGecko Analyst powers the Solana one-hour trending list and the exact-pool market snapshot. The app takes the base mint and pool address from the provider rather than matching a ticker. Choosing a pool on the homepage keeps that pool in the investigation. Each observation shows its source and check time. A named fallback is not labeled as CoinGecko. Recent results are shared, and cold reads are capped.
+CoinGecko Analyst powers the Solana one-hour trending list and the exact-pool market snapshot. The app takes the base mint and pool address from the provider rather than matching a ticker. The token check reads and caches by mint, so the home page, the token page, and the saved receipt read the same pool and show the same verdict and liquidity. Each observation shows its source and check time. A named fallback is not labeled as CoinGecko. Recent results are shared, and cold reads are capped.
 
 ## How Solana is used
 
@@ -48,7 +48,7 @@ CoinGecko Analyst powers the Solana one-hour trending list and the exact-pool ma
 | `getAccountInfo` on the mint | Mint authority, freeze authority, Token-2022 extensions | Finalized |
 | `getTokenLargestAccounts` | Top token-account share of supply | Same finalized slot as the mint |
 | `getAccountInfo` on Raydium AMM v4, Raydium CPMM, or PumpSwap | LP mint, then burned, locked, or withdrawable | Finalized |
-| Raydium CLMM, Orca Whirlpool, Meteora DLMM | "Liquidity positions are NFTs; not checked" | Finalized account owner |
+| Raydium CLMM, Orca Whirlpool, Meteora DLMM | "Concentrated-liquidity pool (NFT positions)"; "LP lock status not read for concentrated-liquidity pools" | Finalized account owner |
 | `getTransaction` / indexed history | Launch slot, opening buys, creator balance | Finalized, 7-day window for the early-block signal |
 
 A funding link is an observed signed transfer. It is not an identity, common control, or a claim that the SOL paid for the buy.

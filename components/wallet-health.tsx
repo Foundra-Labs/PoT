@@ -503,7 +503,7 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
             </div>
           </li>)}
         </ul> : sectionLine('authorities')}
-        {briefing.authorityStatus === 'partial' ? <p>Checked newest {briefing.accountsChecked} accounts</p> : briefing.authorityStatus && briefing.authorityStatus !== 'ok' ? <p>Owner changes: source unavailable</p> : null}
+        {briefing.authorityStatus === 'partial' && (briefing.authorities || []).length ? <p>Checked newest {briefing.accountsChecked} accounts</p> : null}
       </Card>
       <Card>
         <CardHead title="Fake and impersonation tokens" aside={fakes.length ? <Pill tone="risk" label={countLabel(fakes.length, 'found', 'found')} /> : null} />

@@ -13,7 +13,7 @@ import { connectedRevoke } from '../lib/proof/wallet.mjs';
 import { healthCheckWallet, validWalletHealthQuery, walletHealthReadPath, walletPageAddress, walletPageHref } from '../lib/proof/wallet-health-query.mjs';
 import { loadWalletHealth, PRICE_BUDGET_MS, PRICE_CACHE_MS, PRICE_CALL_CAP, RATE_BACKOFF_MS, RATE_RETRY_LIMIT, WALLET_MINT_CAP, priceCapOrder, readPrices, walletBalanceSkip } from '../lib/proof/wallet-health-read.mjs';
 import { countLabel, countPhrase, joinClauses } from '../lib/proof/count-label.mjs';
-import { attentionHeadline, emptySection, formatAccountSol, mergeWalletPage, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
+import { attentionHeadline, emptySection, failedSources, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
 import { withProOrPublic } from '../lib/proof/wallet-health.mjs';
 import {
   QUANTUM_RUG_MINT, QUANTUM_RUG_SOURCE, assembleBriefing, authorityFindings, buildRevokeTransaction,
@@ -102,7 +102,8 @@ test('delegate approvals, a fake name, and the Rug Pull Radar PumpSwap rug rank 
   assert.equal(briefing.counts.green >= 1, true);
   assert.equal(briefing.checks.filter(row => row.title === 'Delegate approval').length, briefing.delegates.length);
   assert.equal(briefing.checks.filter(row => row.title === 'Close authority').length, 1);
-  assert.equal(briefing.counts.green + briefing.counts.amber + briefing.counts.red + briefing.counts.grey, briefing.total);
+  const unpricedChecked = briefing.risky.filter(row => row.tone === 'grey' && row.note === 'mint controls clear; liquidity not checked').length;
+  assert.equal(briefing.counts.green + briefing.counts.amber + briefing.counts.red + briefing.counts.grey + unpricedChecked, briefing.total);
   assert.equal(toneCounts([{ alert: true, title: 'Avoid' }]).red, 1);
   const paged = pageBriefing(briefing, 0);
   assert.equal(paged.risky.length <= 5, true);
@@ -265,8 +266,30 @@ test('a mint with no pool stays grey until liquidity is checked', () => {
   assert.equal(row.tone, 'grey');
   assert.equal(row.note, 'mint controls clear; liquidity not checked');
   assert.equal(briefing.counts.green, 0);
-  assert.equal(briefing.counts.grey >= 1, true);
+  assert.equal(briefing.counts.grey, 0);
+  assert.equal(briefing.holdings.some(item => item.mint === bare && item.pricesUnread === 'prices not read'), true);
   assert.equal(briefing.clear, 0);
+});
+
+test('eighty-one mint-checked unpriced tokens are not 64 Not checked, and a partial owner scan is not source unavailable', () => {
+  const accounts = Array.from({ length: 81 }, (_, index) => account(key(30 + (index % 200)), key(10 + index), spl));
+  const mints = Object.fromEntries(accounts.map(row => [row.mint, mintState()]));
+  const briefing = assembleBriefing({
+    wallet, accounts, mints, prices: {}, listings: [], inbound: {},
+    priceStatus: 'ok', listingStatus: 'hidden',
+  });
+  assert.equal(briefing.counts.grey, 0);
+  assert.equal(briefing.holdings.filter(row => row.pricesUnread === 'prices not read').length, 81);
+  const partial = { ...briefing, authorityStatus: 'partial', accountsChecked: 4, coverage: [{ status: 'ok' }], mintStatus: 'ok', airdropStatus: 'ok', priceStatus: 'ok' };
+  assert.equal(emptySection(partial, 'authorities').text, 'Checked newest 4 accounts');
+  assert.equal(failedSources(partial).includes('owner changes'), false);
+  assert.equal(partialRead(partial), null);
+  const missed = { ...partial, authorityStatus: 'unavailable' };
+  assert.equal(emptySection(missed, 'authorities').text, 'Owner changes were not read');
+  assert.equal(JSON.stringify(emptySection(missed, 'authorities')).includes('source unavailable'), false);
+  const view = readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8');
+  const section = view.slice(view.indexOf('Owner and authority changes'), view.indexOf('Fake and impersonation tokens'));
+  assert.doesNotMatch(section, /source unavailable/);
 });
 
 test('an unsigned address cannot spend another wallet free checks, and revoke is capped per IP before the site cap', async () => {
@@ -554,8 +577,8 @@ test('five thousand mints take at most ten price calls and the rest stay grey', 
   assert.equal(mintBatchSize, WALLET_MINT_CAP);
   assert.equal(briefing.checked, WALLET_MINT_CAP);
   assert.equal(briefing.counts.green > 30, true);
-  assert.equal(briefing.counts.green + briefing.counts.grey, 5000);
-  assert.equal(sum, briefing.total);
+  assert.equal(briefing.counts.grey >= 5000 - WALLET_MINT_CAP, true);
+  assert.equal(sum <= briefing.total, true);
   let clock = 0;
   let budgetCalls = 0;
   await readPrices(async () => {

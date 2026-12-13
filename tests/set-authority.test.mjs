@@ -69,14 +69,15 @@ test('the authority scan is bounded and Clean requires a completed read', async 
   const inbound = setAuthorityChanges(tx(spl, 'accountOwner'), signature, { address: account, programId: spl, owner: next });
   assert.equal(inbound[0].inbound, true);
   assert.equal(setAuthorityChanges(tx(spl, 'accountOwner'), signature, { address: account, programId: spl, owner: key(8) })[0].inbound, false);
-  assert.equal(emptySection({ ...ready, authorityStatus: 'partial' }, 'authorities').label, 'Not checked');
-  assert.equal(emptySection({ ...ready, authorityStatus: 'unavailable' }, 'authorities').label, 'Not checked');
+  assert.equal(emptySection({ ...ready, authorityStatus: 'partial', accountsChecked: 4 }, 'authorities').text, 'Checked newest 4 accounts');
+  assert.equal(emptySection({ ...ready, authorityStatus: 'unavailable' }, 'authorities').text, 'Owner changes were not read');
   assert.notEqual(emptySection({ ...ready, authorityStatus: '' }, 'authorities').label, 'Clean');
   const page = readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8');
   const section = page.slice(page.indexOf('Owner and authority changes'), page.indexOf('Fake and impersonation tokens'));
   assert.doesNotMatch(section, /briefing\.delegates/);
   assert.match(section, /row\.inbound !== true \? 'red' : 'amber'/);
-  assert.match(section, /Owner changes: source unavailable/);
+  assert.doesNotMatch(section, /source unavailable/);
+  assert.match(section, /Checked newest \{briefing\.accountsChecked\} accounts/);
   const approvals = page.slice(page.indexOf("Active approvals ('"), page.indexOf('Owner and authority changes'));
   assert.match(approvals, /briefing\.delegates/);
   assert.match(approvals, />Revoke</);

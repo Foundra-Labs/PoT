@@ -7,7 +7,7 @@
 .scan-tabs button[aria-selected="true"] { background: var(--pot-brand-500); color: #0b1710; border-color: transparent; }
 .scan-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .scan-rows li { border: 1px solid var(--pot-line); border-radius: var(--pot-r-md); background: var(--pot-bg-raised); padding: 12px 14px; }
-.scan-rows a { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; text-decoration: none; color: inherit; }
+.scan-rows a { text-decoration: none; color: inherit; }
 .scan-rows strong { font-weight: 650; }
 .scan-up { color: var(--pot-brand-400); }
 .scan-down { color: #f0a0a0; }
@@ -22,27 +22,30 @@
 .scan-rows li:hover { border-color: var(--pot-line-strong); background: var(--pot-surface-1); }
 .scan-rows b, .scan-up, .scan-down, .scan-asof { font-variant-numeric: tabular-nums; }
 .scan-terminal__head { display: grid; gap: 6px; }
-.scan-table { min-width: 0; overflow: hidden; }
-.scan-table__head, .scan-rowline { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(4.2rem,.7fr) minmax(3.4rem,.55fr) minmax(4rem,.65fr) minmax(4rem,.65fr) minmax(5.5rem,.7fr); gap: 8px; align-items: center; }
-.scan-table__head { padding: 0 14px 8px; color: var(--pot-text-3); font: 600 var(--pot-fs-micro)/1 var(--pot-font-mono); letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid var(--pot-line-strong); }
+.scan-table { --scan-gap: 8px; --scan-inset: 15px; --scan-cols: minmax(0,1.55fr) minmax(0,.72fr) minmax(0,.58fr) minmax(0,.72fr) minmax(0,.72fr) minmax(4.6rem,.9fr); min-width: 0; max-width: 100%; overflow: clip; }
+.scan-table__head, .scan-rows a.scan-rowline { display: grid; grid-template-columns: var(--scan-cols); column-gap: var(--scan-gap); align-items: center; min-width: 0; }
+.scan-table__head { padding: 0 var(--scan-inset) 8px; color: var(--pot-text-3); font: 600 var(--pot-fs-micro)/1 var(--pot-font-mono); letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid var(--pot-line-strong); }
+.scan-table__head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scan-table__head span:not(:first-child) { text-align: right; }
-.scan-rowline { text-decoration: none; color: inherit; min-width: 0; }
+.scan-rowline { text-decoration: none; color: inherit; }
 .scan-token { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .scan-token strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scan-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: linear-gradient(135deg,#1A2E24,#2A4A38); color: #EEF4EF; font-size: 11px; font-weight: 700; border: 1px solid rgba(236,244,238,.16); }
-.scan-num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; min-width: 0; }
+.scan-num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scan-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.scan-pill { justify-self: end; display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.scan-pill { justify-self: end; max-width: 100%; display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .scan-pill--up { color: #062417; background: #3DDB94; }
 .scan-pill--down { color: #3a1010; background: #FF8D8D; }
 .scan-pill--watch { color: #3a2a08; background: #F6B84B; }
 .scan-pill--check { color: var(--pot-text); background: transparent; border: 1px solid var(--pot-line-strong); }
 @media (max-width: 720px) {
-  .scan-table__head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .scan-rowline { grid-template-columns: minmax(0,1fr) auto; }
-  .scan-token { grid-column: 1 / -1; }
-  .scan-rowline .scan-liq, .scan-rowline .scan-vol { display: none; }
-  .scan-num { text-align: left; }
+  .scan-card { padding: 12px; }
+  .scan-table { --scan-gap: 4px; --scan-inset: 9px; --scan-cols: minmax(0,1.3fr) minmax(0,.68fr) minmax(0,.52fr) minmax(0,.68fr) minmax(0,.68fr) minmax(3.6rem,.8fr); }
+  .scan-rows li { padding: 10px 8px; }
+  .scan-avatar { width: 22px; height: 22px; font-size: 9px; }
+  .scan-table__head { font-size: 9px; letter-spacing: 0; }
+  .scan-num { font-size: 11px; }
+  .scan-pill { min-height: 20px; padding: 0 4px; font-size: 10px; }
 }
 .scan-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--pot-text-2); }
 .scan-empty { padding: 14px; border: 1px dashed var(--pot-line-strong); border-radius: var(--pot-r-md); }
