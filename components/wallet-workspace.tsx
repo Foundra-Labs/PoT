@@ -1,5 +1,4 @@
 'use client';
-import OpenInPhantom from './open-in-phantom';
 import LookupLink from './lookup-link';
 import TokenIcon from './token-icon';
 import WalletNameMatches, {WalletMatchLabel, type PublishedWallet, type WalletChoices} from './wallet-name-matches';
@@ -7,7 +6,8 @@ import CashtagResults from './cashtag-results';
 import WalletAtlas from '@/components/wallet-atlas';
 import {useState,useEffect,useRef,useCallback} from 'react';
 import {Wallet,Search,ArrowUpRight,ArrowDownLeft,RefreshCw,Download,Network,ShieldCheck,ChevronRight,Activity,X} from 'lucide-react';
-import { prepareWalletChoices } from '@/lib/proof/wallet-connect.mjs';
+import { adminAccessProblem } from '@/lib/proof/account-security.mjs';
+import { openWalletPicker } from '@/lib/proof/wallet-connect.mjs';
 import { savedAgo, updatedAgo } from '@/lib/proof/refresh-age.mjs';
 import { advanceWalletSessionRevision, bindSignedWalletProvider, notifyWalletSession, providerAddress, serializeWalletMutation } from '@/lib/proof/wallet-session-client.mjs';
 const short=(s:string)=>s?.length>16?`${s.slice(0,5)}…${s.slice(-5)}`:s;
@@ -15,7 +15,12 @@ const num=(n:number)=>new Intl.NumberFormat('en-US',{maximumFractionDigits:6}).f
 const usd=(n:number|null)=>n==null?'':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
 const time=(s:string)=>s?new Date(s).toLocaleString():'';
 export async function walletApi(action:string,params:any={},signer?:{provider:any;address:string}){
- const send=async(kind=action)=>{const r=await fetch('/api/wallet',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:kind,...(kind===action?params:{})}),signal:AbortSignal.timeout(30000)});const data:any=await r.json().catch(()=>null);if(!r.ok||!data)throw Object.assign(new Error(data?.error||'Wallet data is unavailable. Try again shortly.'),{status:r.status,choices:data?.choices});return data;};
+ const send=async(kind=action)=>{
+  const auth=kind==='challenge'?'/api/auth/wallet/challenge':kind==='verify'?'/api/auth/wallet/verify':kind==='logout'?'/api/auth/logout':'';
+  const path=auth||'/api/wallet';
+  const body=auth?(kind==='logout'?{}:params):{action:kind,...(kind===action?params:{})};
+  const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  const data:any=await r.json().catch(()=>null);if(!r.ok||!data)throw Object.assign(new Error(data?.error||'Wallet data is unavailable. Try again shortly.'),{status:r.status,choices:data?.choices});return data;};
  if(action!=='verify'&&action!=='logout')return send();
  return serializeWalletMutation(async()=>{
   const changed=()=>signer&&'publicKey' in signer.provider&&providerAddress(signer.provider)!==signer.address;
@@ -36,21 +41,52 @@ export async function walletApi(action:string,params:any={},signer?:{provider:an
   return data;
  });
 }
+
+type WorkspaceAccount = {
+  signedIn: boolean;
+  address?: string;
+  error?: string;
+  identities?: { wallets?: { address: string; signedIn?: boolean }[] };
+  access?: unknown;
+  previewAccess?: boolean;
+  portfolio?: { batchId?: string; generatedAt: string };
+};
+
+// /api/account/me returns a 401 for a normal guest. Staging and service errors
+// still need to reach the caller so the user can recover the existing session.
+export async function readWorkspaceAccount(): Promise<WorkspaceAccount> {
+  const response = await fetch('/api/account/me', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
+  const data = await response.json() as WorkspaceAccount;
+  if (response.status === 401 && data?.signedIn === false && !data.error) return { signedIn: false };
+  const problem = adminAccessProblem(response.status, data);
+  if (problem?.kind === 'staging') throw new Error(problem.message);
+  if (!response.ok) throw new Error(data?.error || 'Account unavailable.');
+  return data;
+}
+
 function save(data:any,name:string){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
 
 export default function WalletWorkspace({mode,initialWallet}:{initialWallet?:string;mode:'portfolio'|'explorer'}){
  const [choices, setChoices] = useState<WalletChoices>();
- const [account,setAccount]=useState<any>(null),[access,setAccess]=useState<any>(null),[holdings,setHoldings]=useState<any>(null),[assessments,setAssessments]=useState<Record<string,any>>({}),[matchedWallet,setMatchedWallet]=useState<PublishedWallet>(),[suggestions,setSuggestions]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(''),[providers,setProviders]=useState<any[]>([]),[choose,setChoose]=useState(false),[preview,setPreview]=useState(false),[elapsed,setElapsed]=useState(0),[q,setQ]=useState(''),[report,setReport]=useState<any>(null),[selected,setSelected]=useState(''),[asset,setAsset]=useState('SOL'),[tab,setTab]=useState('Flows'),[live,setLive]=useState(false),[bundleId,setBundleId]=useState(''),[bundleReceipt,setBundleReceipt]=useState<any>(null),[minCount,setMinCount]=useState(1),[screening,setScreening]=useState({done:0,total:0});
+ const [account,setAccount]=useState<any>(null),[access,setAccess]=useState<any>(null),[holdings,setHoldings]=useState<any>(null),[assessments,setAssessments]=useState<Record<string,any>>({}),[matchedWallet,setMatchedWallet]=useState<PublishedWallet>(),[suggestions,setSuggestions]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(''),[preview,setPreview]=useState(false),[elapsed,setElapsed]=useState(0),[q,setQ]=useState(''),[report,setReport]=useState<any>(null),[selected,setSelected]=useState(''),[asset,setAsset]=useState('SOL'),[tab,setTab]=useState('Flows'),[live,setLive]=useState(false),[bundleId,setBundleId]=useState(''),[bundleReceipt,setBundleReceipt]=useState<any>(null),[minCount,setMinCount]=useState(1),[screening,setScreening]=useState({done:0,total:0});
  const epoch=useRef(0),inflight=useRef(false),current=useRef<any>(null);
- const accountState=useCallback(async()=>{const r=await fetch('/api/wallet');const d:any=await r.json();if(!r.ok)throw new Error(d.error||'Account unavailable.');setAccount(d.address);setAccess(d.access);setPreview(d.previewAccess);return d;},[]);
+ const accountState = useCallback(async () => {
+  const d = await readWorkspaceAccount();
+  const address = d.address || d.identities?.wallets?.find(row => row.signedIn)?.address || null;
+  setAccount(address); setAccess(d.access); setPreview(Boolean(d.previewAccess));
+  return { ...d, address };
+ }, []);
  const screen=useCallback(async(p:any)=>{const run=++epoch.current;setScreening({done:0,total:p.holdings.length});setAssessments({});let done=0;for(let i=0;i<p.holdings.length;i+=2){if(run!==epoch.current)return;await Promise.allSettled(p.holdings.slice(i,i+2).map(async(h:any)=>{try{const d=await walletApi('assessment',{mint:h.mint,batchId:p.batchId});if(run===epoch.current)setAssessments(old=>({...old,[h.mint]:d}));}catch(e:any){if(run===epoch.current)setAssessments(old=>({...old,[h.mint]:{level:'unknown',label:'Unavailable',error:e.message}}));}finally{if(run===epoch.current)setScreening({done:++done,total:p.holdings.length});}}));}},[]);
  const loadPortfolio=useCallback(async(refresh=false)=>{setBusy('Loading portfolio');setError('');try{const p=await walletApi('portfolio',{refresh});setHoldings(p);await accountState();await screen(p);}catch(e:any){setError(e.message);}finally{setBusy('');}},[accountState,screen]);
  useEffect(()=>{let mounted=true;accountState().then(d=>{if(!mounted||!d.address)return;if(d.portfolio){setHoldings(d.portfolio);if(d.portfolio.batchId&&Date.now()-Date.parse(d.portfolio.generatedAt)<1200000)void screen(d.portfolio);}else if(mode==='portfolio')void loadPortfolio();}).catch(e=>mounted&&setError(e.message));return()=>{mounted=false;epoch.current++;};},[accountState]);
  useEffect(()=>{if(mode==='portfolio'&&account&&!holdings&&!busy)void loadPortfolio();},[mode,account]);
- useEffect(()=>{if(!choose)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setChoose(false);};document.addEventListener('keydown',close);return()=>document.removeEventListener('keydown',close);},[choose]);
- async function connect(provider:any){setChoose(false);setBusy('Verifying wallet');setError('');try{const c=await provider.connect();const address=(c?.publicKey||provider.publicKey)?.toString();if(!address||!provider.signMessage)throw new Error('This wallet must support message signing.');const challenge=await walletApi('challenge',{address});const signed=await provider.signMessage(new TextEncoder().encode(challenge.message),'utf8');await walletApi('verify',{nonce:challenge.nonce,signature:Array.from(signed.signature||signed)},{provider,address});await accountState();await loadPortfolio();}catch(e:any){setError(e.message||'Wallet sign-in was cancelled.');}finally{setBusy('');}}
- async function pickWallet(){setBusy('Checking wallets');setError('');try{const plan=await prepareWalletChoices(window);if(plan.action==='connect'){await connect(plan.wallet.provider);return;}setProviders((plan.wallets||[]).map(({name,provider}:any)=>({name,p:provider})));setChoose(true);}catch(e:any){setError(e.message||'No Solana wallet could be opened.');}finally{setBusy('');}}
+ function pickWallet() {
+  setError('');
+  openWalletPicker({ onComplete: () => {
+   void accountState().catch(error => setError(error.message));
+  } });
+ }
  async function disconnect(){try{await walletApi('logout');epoch.current++;setAccount(null);setAccess(null);setHoldings(null);setAssessments({});setReport(null);setLive(false);}catch(e:any){setError(e.message);}}
  const runExplorer=useCallback(async(address:string,ticket?:string)=>{if(inflight.current)return;inflight.current=true;setBusy(ticket?'Refreshing finalized data':'Tracing wallet');setError('');try{const d=await walletApi('explore',{address,ticket});setReport(d);current.current=d;setSelected('');setAsset(d.flows?.some((f:any)=>f.asset==='SOL')?'SOL':d.flows?.[0]?.asset||'SOL');setTab('Flows');setBundleReceipt(null);await accountState();}catch(e:any){setError(e.message);setLive(false);}finally{setBusy('');inflight.current=false;}},[accountState]);
  useEffect(()=>{
@@ -94,7 +130,7 @@ export default function WalletWorkspace({mode,initialWallet}:{initialWallet?:str
  {isPortfolio?<>
  {!account?<section className='workspace-panel workspace-empty'><Wallet size={25}/><h2>Connect a Solana wallet</h2>
  <p>Sign a message to verify the address and load its SOL and token holdings.</p>
- <button className='primary-button' onClick={()=>void pickWallet()} disabled={!!busy}><Wallet size={16}/>{busy||'Connect wallet'}</button></section>:<>
+ <button className='primary-button' onClick={pickWallet} aria-haspopup='dialog' disabled={!!busy}><Wallet size={16}/>{busy||'Connect wallet'}</button></section>:<>
  <div className='portfolio-metrics'>{holdings?.sol!=null && <div><small>WALLET SOL</small><strong>{num(holdings.sol)}</strong><span>Finalized balance</span></div>}{holdings?.holdings && <div><small>TOKEN POSITIONS</small><strong>{holdings.holdings.length}</strong><span>Nonzero returned mints</span></div>}<div><small>ASSESSMENT COVERAGE</small><strong>{screening.done}<em> / {screening.total}</em></strong><span>{busy||'Latest portfolio session'}</span></div><button className='outline-button' onClick={()=>loadPortfolio(true)} disabled={!!busy}><RefreshCw size={14} className={busy?'spin':''}/>Refresh portfolio</button></div>
  <section className='intel-panel'><div className='intel-panel-title'><h3>Portfolio signals</h3><div className='risk-key'><span className='risk-dot high'/>Elevated<span className='risk-dot watch'/>Watch<span className='risk-dot unknown'/>Unresolved</div></div><div className='table-scroll'><table className='intel-table'><thead><tr><th>Asset / position</th><th>Assessment</th><th>Known wallets</th><th>Top traders</th><th>Evidence</th></tr></thead><tbody>{holdings?.holdings?.map((h:any)=>{const a=assessments[h.mint];return <tr key={h.mint}><td><LookupLink kind='token' address={h.mint} className='token-link'><TokenIcon mint={h.mint} label={a?.symbol||h.mint} size={32}/><span><strong>{a?.symbol||short(h.mint)}</strong><small>{num(h.balance)}{usd(a?.priceUsd==null?null:a.priceUsd*h.balance) ? ' · ' + usd(a.priceUsd*h.balance) : ''}</small></span><ArrowUpRight size={13}/></LookupLink><code>{short(h.mint)}</code></td><td><span className={`risk-label ${a?.level||'unknown'}`}>{a?.label||(screening.total>screening.done?'Screening…':'Not screened')}</span><small>{a?.error||a?.flags?.join(' · ')||a?.coverage||(screening.total>screening.done?'Waiting for source data':'Refresh portfolio to assess')}</small></td><td>{a?.knownWallets?.length?<details><summary>{a.knownWallets.length} indexed roles</summary>{a.knownWallets.map((w:any,i:number)=><div key={i}><LookupLink kind='wallet' address={w.wallet}>{w.role}: {w.identity?.name||short(w.wallet)}</LookupLink><a href={`https://solscan.io/tx/${w.signature}`} target='_blank' rel='noreferrer'>Receipt ↗</a></div>)}</details>:'Unresolved'}</td><td>{a?.topTraders?.length?<details><summary>{a.topTraders.length} observed traders</summary><small>{a.traderRanking}</small>{a.topTraders.map((t:any)=><LookupLink key={t.wallet} kind='wallet' address={t.wallet}>{t.identity?.name||short(t.wallet)} · {t.buys} buys / {t.sells} sells ↗</LookupLink>)}</details>:'No indexed ranking'}</td><td>{a?.sources?.map((s:any)=><span className={`source-tag ${s.available?'available':''}`} key={s.name}>{s.name}: {s.available?'observed':'unavailable'}</span>)}</td></tr>;})}</tbody></table></div>{holdings?.holdings?.length===0&&<div className='empty-intel'>No nonzero supported token positions were returned.</div>}{!holdings&&<div className='empty-intel'>{busy||'Load your portfolio to begin.'}</div>}</section>
  {holdings&&<div className='coverage-note'><strong>{holdings.complete?'Both token programs returned data.':'Partial portfolio — one or more sources failed.'}</strong><p>{holdings.note} Snapshot: {time(holdings.generatedAt)}.</p><p>Colors describe observed risk signals, never a safety rating. Unknown fields remain unresolved; no known cabal is inferred from shared funding alone.</p></div>}</>}
@@ -122,6 +158,6 @@ export default function WalletWorkspace({mode,initialWallet}:{initialWallet?:str
  {tab==='Sources'&&<div className='source-details'><h3>Coverage & attribution</h3><p>{report.coverage.signatures} signatures returned, {report.coverage.sampled} sampled, {report.coverage.decoded} decoded, {report.coverage.unavailable} unavailable. Commitment: finalized. Full-history coverage: no.</p>{report.coverage.failedSkipped>0&&<p>{report.coverage.failedSkipped} failed transactions skipped. Searched {time(report.coverage.oldestSearched)} to {time(report.coverage.newestSearched)}.</p>}{report.coverage.unavailableReasons&&Object.keys(report.coverage.unavailableReasons).length>0&&<p>Unresolved reads: {Object.entries(report.coverage.unavailableReasons).map(([reason,count])=>`${reason}: ${count}`).join(' · ')}. The scan does not fill these gaps with assumed transfers.</p>}<p>{report.attribution?.reason||report.attribution?.source} {report.attribution?.collectedAt&&`Collected ${time(report.attribution.collectedAt)}.`}</p><h4>Exact-address launch history</h4>{report.history.length?report.history.map((h:any,i:number)=><a key={i} href={`https://solscan.io/tx/${h.signature}`} target='_blank' rel='noreferrer'>{h.symbol} · {h.role} · {short(h.signature)} ↗</a>):<p>No launch-role records for this exact address in the local index.</p>}</div>}
  </section><div className='coverage-note'>{report.warnings.map((w:string)=><p key={w}>{w}</p>)}{live&&<p>Refresh uses the current 10-minute investigation session, without additional scan credits. It stops at session expiry.</p>}</div></>}
  </>}
- {choose&&<div className='wallet-modal-backdrop' onClick={()=>setChoose(false)}><section className='wallet-modal' role='dialog' aria-modal='true' aria-labelledby='wallet-title' onClick={e=>e.stopPropagation()}><button className='wallet-modal-close' onClick={()=>setChoose(false)} aria-label='Close wallet chooser'><X size={20}/></button><Wallet size={28}/><h2 id='wallet-title'>Connect your wallet</h2><p>Verify control with a message signature. Your keys stay in your wallet.</p>{providers.map((w,i)=><button autoFocus={i===0} className='wallet-option' key={w.name} onClick={()=>connect(w.p)}>{w.name}<ArrowUpRight size={16}/></button>)}{!providers.length&&<><p>No Solana wallet was found in this browser. On Android, use Connect wallet. On iPhone, open this page in your wallet’s browser.</p><OpenInPhantom view={mode}/></>}<small>No transaction, token approval, or private key requested.</small></section></div>}
+
  </div>;
 }

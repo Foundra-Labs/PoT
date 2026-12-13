@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       lp: async () => {
         const snapshot = await fetchMintMarket(mint, fetch, Date.now, { proKey: env.POT_COINGECKO_PRO_KEY });
         if (!snapshot || snapshot.kind !== 'market' || typeof snapshot.pool !== 'string') return null;
-        return readPoolLp(snapshot.pool, readChain);
+        return readPoolLp(snapshot.pool, readChain, mint);
       },
     }, receipt);
     if (!packet.facts.length) {

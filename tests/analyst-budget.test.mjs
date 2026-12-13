@@ -165,7 +165,7 @@ test('a spent analyst budget does not call public GeckoTerminal', async () => {
   });
   assert.equal(holders.stale, true);
   assert.equal(calls, 0);
-  const depth = await fetchMarketDepth(mint, undefined, '1h', { pro: 'not-a-real-key' }, fetchImpl, now, budgetError);
+  const depth = await fetchMarketDepth(mint, undefined, '1hr', { pro: 'not-a-real-key' }, fetchImpl, now, budgetError);
   assert.equal(depth.kind, 'limited');
   assert.equal(calls, 0);
   const market = await fetchMintMarket(mint, fetchImpl, () => now, { proKey: 'not-a-real-key', reservePro: budgetError, sleep: async () => {} });

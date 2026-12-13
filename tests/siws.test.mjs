@@ -158,12 +158,12 @@ test('a SIWS challenge is server-built, single-use, and ignores a client message
   const next = await post(verify, '/api/auth/wallet/verify', {
     address: wallet.address, nonce: rotated.nonce, signature: signatureFor(wallet.privateKey, rotated.message), signedMessage: rotated.message,
   }, { cookie: 'pot_session=' + token });
-  assert.equal(next.status, 200);
-  assert.equal(await session(new Request(origin + '/account', { headers: { cookie: 'pot_session=' + token } })), null);
+  assert.equal(next.status, 409);
+  assert.equal((await next.json()).error, 'link_required');
+  assert.equal((await session(new Request(origin + '/account', { headers: { cookie: 'pot_session=' + token } }))).address, wallet.address);
   assert.equal(db.database.prepare("SELECT COUNT(*) n FROM system_state WHERE key LIKE 'session:%'").get().n, 1);
-  const nextToken = next.headers.get('set-cookie').split(';')[0];
   const gone = await logout.POST(new Request(origin + '/api/auth/logout', {
-    method: 'POST', headers: { origin, 'content-type': 'application/json', cookie: nextToken }, body: '{}',
+    method: 'POST', headers: { origin, 'content-type': 'application/json', cookie: 'pot_session=' + token }, body: '{}',
   }));
   assert.equal(gone.status, 200);
   assert.match(gone.headers.get('set-cookie'), /Max-Age=0/);
@@ -240,6 +240,7 @@ test('signed-out pricing says Sign in to pay, and the client never signs a trans
   const client = readFileSync(new URL('../components/wallet-sign-in.tsx', import.meta.url), 'utf8');
   assert.match(client, /solana:signIn/);
   assert.match(client, /solana:signMessage/);
+  assert.match(client, /signExact/);
   assert.match(client, /This wallet can't sign messages/);
   assert.equal(client.includes('signAndSendTransaction'), false);
   assert.equal(client.includes('signTransaction'), false);

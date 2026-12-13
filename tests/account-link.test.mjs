@@ -104,7 +104,15 @@ test('the account page offers a wallet link and states what is stored', async ()
     signedIn: true, account: { displayName: 'Ada' }, plan: { tier: 'Free' }, credits: { balance: 1 },
     identities: { x: { handle: 'reader' }, wallets: [] },
   });
-  assert.match(xOnly, /data-wallet-link>Link a wallet/);
+  assert.match(xOnly, /data-wallet-link[^>]*>Connect wallet/);
+  assert.match(xOnly, /data-wallet-link[^>]*data-x-handoff/);
+  const walletOnly = accountPageHtml({
+    signedIn: true, account: { displayName: 'Ada' }, plan: { tier: 'Free' }, credits: { balance: 1 },
+    identities: { wallets: [{ address, signedIn: true }] },
+  });
+  assert.match(walletOnly, /data-wallet-link[^>]*>Connect wallet/);
+  assert.doesNotMatch(walletOnly, /data-x-handoff/);
+  assert.match(xOnly, /Connect X|@reader/);
   assert.equal(xOnly.includes('Sign in with either one'), false);
   assert.match(xOnly, /Linking stores your X handle and wallet address with your account\./);
   const both = accountPageHtml({
@@ -123,7 +131,7 @@ test('the account page offers a wallet link and states what is stored', async ()
   assert.equal(accountPageHtml({ signedIn: false }, { linkHandle: '' }).includes('Link this wallet to @'), false);
   assert.equal(accountPageHtml({ signedIn: false }, { linkHandle: 'not a handle' }).includes('Link this wallet to @'), false);
   assert.match(both, new RegExp(address.slice(0, 4) + '…' + address.slice(-4)));
-  assert.equal(both.includes('data-wallet-link'), false);
+  assert.match(both, /data-wallet-link[^>]*>Connect wallet/);
   const demo = { POT_DEMO: '1' };
   const token = 'ab'.repeat(32);
   assert.equal(publicAlphaRequest(new Request(origin + '/account?link=' + token), demo) instanceof Response, false);

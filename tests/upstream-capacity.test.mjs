@@ -225,6 +225,7 @@ test('an exhausted core budget yields labelled partials with no numeric figure',
     .replace(/from (['"])@solana\/web3\.js\1/g, (_, quote) => `from ${quote}${pathToFileURL(require.resolve('@solana/web3.js')).href}${quote}`)
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${potUrl}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}data:text/javascript,${encodeURIComponent('export function openWalletPicker() {}')}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   const { HoldingQuote, PoolPartialNotes } = await import('data:text/javascript;base64,' + Buffer.from(walletView).toString('base64'));
   const quoteHtml = renderToStaticMarkup(createElement(HoldingQuote, {}));

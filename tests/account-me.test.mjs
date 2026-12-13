@@ -170,11 +170,10 @@ test('membership is 401 when signed out and the same numbers for X and wallet', 
     assert.equal(html.includes('Link another wallet'), false);
     assert.equal(html.includes('>Unlink<'), false);
   }
-  assert.equal(page.includes('Continue with Phantom'), false);
-  assert.equal(menu.includes('Sign in with Phantom'), false);
-  assert.match(out, /Continue with Phantom/);
-  assert.match(out, /Use another Solana wallet \(Solflare, Backpack, Jupiter, Coinbase\)/);
-  assert.match(outMenu, /Sign in with Phantom/);
+  assert.match(page, /Connect wallet/);
+  assert.equal(menu.includes('Connect wallet'), false);
+  assert.match(out, /data-wallet-sign="phantom"[^>]*>[\s\S]*Continue with Phantom/);
+  assert.match(outMenu, /data-wallet-sign="phantom"[^>]*>[\s\S]*Sign in with Phantom/);
   const xAt = out.indexOf('Continue with X');
   const walletAt = out.indexOf('Continue with Phantom');
   const noteAt = out.indexOf('Signing a message moves no funds.');

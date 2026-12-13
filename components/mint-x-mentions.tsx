@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sparkline } from '@/lib/proof/feed-chart.mjs';
-import { mentionSummary } from '@/lib/proof/mint-x-mentions.mjs';
+import { mentionSummary, rankMintPosts } from '@/lib/proof/mint-x-mentions.mjs';
 import { demoCapacityMessage } from '@/lib/proof/scanner-summary.mjs';
 import styles from './mint-quick-check.module.css';
 
@@ -25,7 +25,7 @@ function isMentions(value: unknown, mint: string): value is Mentions {
     date(result.checkedAt) && date(result.from) && date(result.to) &&
     Array.isArray(result.matches) && result.matches.length <= 10 && result.matches.every(row => row &&
       typeof row.id === 'string' && /^[1-9][0-9]{12,19}$/.test(row.id) && date(row.createdAt) &&
-      (row.excerpt === undefined || (typeof row.excerpt === 'string' && row.excerpt.length > 0 && row.excerpt.length <= 180)) &&
+      (row.excerpt === undefined || (typeof row.excerpt === 'string' && row.excerpt.length > 0 && row.excerpt.length <= 280)) &&
       (row.metrics === undefined || (row.metrics && metric(row.metrics.likes) && metric(row.metrics.reposts))) &&
       (row.tx === undefined || /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.tx)) &&
       (row.claims === undefined || (Array.isArray(row.claims) && row.claims.length <= 4 && row.claims.every(claim =>
@@ -122,5 +122,77 @@ export default function MintXMentions({ mint, onComplete }: { mint: string; onCo
     </div>
     <p className={styles.meta}><a href={'https://x.com/search?q=' + encodeURIComponent('"' + mint + '"') + '&f=live'}
       target="_blank" rel="noopener noreferrer">Search this mint directly on X ↗</a></p>
+  </section>;
+}
+
+export function XSpotlight({ mint, onComplete }: { mint: string; onComplete?: (value: Mentions | null) => void }) {
+  const [result, setResult] = useState<Mentions | null>(null);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(true);
+  const done = useRef('');
+  const complete = useRef(onComplete);
+  complete.current = onComplete;
+  useEffect(() => {
+    if (!mint || done.current === mint) return undefined;
+    done.current = mint;
+    const stop = new AbortController();
+    setBusy(true);
+    setProblem('');
+    setResult(null);
+    const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]);
+    void (async () => {
+      try {
+        const cached = await fetch('/api/mint-x-mentions?mint=' + encodeURIComponent(mint), { cache: 'no-store', signal });
+        const first: unknown = await cached.json();
+        if (stop.signal.aborted) return;
+        if (cached.ok && isMentions(first, mint)) {
+          setResult(first);
+          complete.current?.(first);
+          return;
+        }
+        const response = await fetch('/api/mint-x-mentions?mint=' + encodeURIComponent(mint), { method: 'POST', cache: 'no-store', signal });
+        const value: unknown = await response.json();
+        if (stop.signal.aborted) return;
+        if (response.ok && isMentions(value, mint)) {
+          setResult(value);
+          complete.current?.(value);
+        } else {
+          setProblem('X source unavailable');
+          complete.current?.(null);
+        }
+      } catch {
+        if (!stop.signal.aborted) {
+          setProblem('X source unavailable');
+          complete.current?.(null);
+        }
+      } finally {
+        if (!stop.signal.aborted) setBusy(false);
+      }
+    })();
+    return () => stop.abort();
+  }, [mint]);
+  const ranked = rankMintPosts(result?.matches || []);
+  const lead = ranked[0];
+  const search = 'https://x.com/search?q=' + encodeURIComponent('"' + mint + '"') + '&src=typed_query&f=live';
+  const excerpt = lead?.excerpt ? lead.excerpt.slice(0, 280) : '';
+  return <section className="pot-card pot-spotlight" data-x-spotlight="1" aria-label="X post spotlight">
+    <h2 className="pot-card__title">X post spotlight</h2>
+    <p className={styles.meta}>A mention is not an endorsement.</p>
+    <div aria-live="polite">
+      {busy ? <p className="pot-cell__note">Reading exact-mint posts</p> : null}
+      {!busy && lead ? <>
+        <p><b>{lead.author?.name || 'Post'}</b>{lead.author?.handle ? ' @' + lead.author.handle : ''}</p>
+        {lead.author ? <p className={styles.meta}>{lead.author.followers.toLocaleString('en-US')} followers</p> : null}
+        {excerpt ? <p>{excerpt}</p> : null}
+        <p className={styles.meta}>
+          {lead.metrics ? lead.metrics.likes.toLocaleString('en-US') + ' likes · ' + lead.metrics.reposts.toLocaleString('en-US') + ' reposts · ' : ''}
+          <time dateTime={lead.createdAt}>{ageOf(lead.createdAt)}</time>
+          {' · '}<a href={'https://x.com/i/web/status/' + lead.id} target="_blank" rel="noopener noreferrer">View post</a>
+        </p>
+      </> : null}
+      {!busy && !lead ? <p>No exact-mint posts yet</p> : null}
+      {problem && !busy ? <p>{problem}</p> : null}
+    </div>
+    <p className={styles.meta}><a href={search} target="_blank" rel="noopener noreferrer">Search X for this mint</a></p>
   </section>;
 }

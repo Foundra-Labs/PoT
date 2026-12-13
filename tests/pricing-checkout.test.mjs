@@ -510,8 +510,9 @@ test('an expired quote is refused by the blockhash endpoint and by the pay butto
   assert.equal(pricingPayLink(expired), '');
   const liveOrder = { ...view, expires: Date.now() + 60_000, payUrl: pricingPayLink({ ...expired, expires: Date.now() + 60_000 }) };
   const live = renderToStaticMarkup(createElement(PricingPay, { order: liveOrder }));
-  assert.match(live, /Approve in your wallet/);
-  assert.match(live, /href="solana:/);
+  assert.match(live, /Review payment/);
+  assert.ok(live.includes('href="/pricing?order=' + liveOrder.id + '"'));
+  assert.ok(!live.includes('href="solana:'));
   assert.equal(live.includes('disabled'), false);
   assert.equal(live.includes('The payment link is closed'), false);
 });
@@ -745,9 +746,10 @@ test('the pay link is marked awaiting before navigation, and SOL is hidden witho
   assert.equal(JSON.stringify(logged).includes('http'), false);
   const { readFileSync } = await import('node:fs');
   const desk = readFileSync(new URL('../components/pricing-desk.tsx', import.meta.url), 'utf8');
-  assert.match(desk, /rememberAttempt\('pending'\);\s*awaitPayment\(false\);\s*window\.location\.href = order\.payUrl/);
-  assert.match(desk, /Waiting for your payment\./);
-  assert.match(desk, /Payment seen\. Waiting for Solana to finalize\./);
+  assert.match(desk, /reviewSolanaPay\(current.id/);
+  assert.match(desk, /rememberAttempt\('pending', true\);\s*awaitPayment\(false\);\s*window\.location\.href = url/);
+  assert.match(desk, /Checking payment status\./);
+  assert.match(desk, /Payment submitted\. Waiting for Solana to finalize\./);
   assert.match(desk, /else if \(state === 'awaiting' \|\| state === 'error'\) void confirm\(\)/);
   assert.match(desk, /setInterval\(pollPayment, 4000\)/);
   assert.match(desk, /document\.addEventListener\('visibilitychange', onVisible\)/);

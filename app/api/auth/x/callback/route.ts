@@ -81,7 +81,7 @@ export async function GET(request: Request) {
     const target = live || attempt.accountId;
     if (target) {
       const linked = await linkXAccount(target, user.id, user.username);
-      if (linked.id !== target) await retargetSession(target, linked.id);
+      if (linked.id !== target) await retargetSession(target, linked.id, request);
       return loginRedirect({ linked: true, origin });
     }
     return await issueXSession(request, store, user, origin);

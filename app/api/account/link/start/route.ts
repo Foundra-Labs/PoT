@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'origin' }, { status: 403, headers });
   }
   const signed = await session(request);
-  if (!signed || signed.kind !== 'x' || typeof signed.accountId !== 'string') {
+  if (!signed || (signed.kind !== 'x' && signed.kind !== 'wallet') || typeof signed.accountId !== 'string') {
     return Response.json({ error: 'signin' }, { status: 401, headers });
   }
   try { await enforceRequestRate(getStore(), request, 'link-start', 12, Date.now(), 60_000, env); }

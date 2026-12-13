@@ -50,13 +50,13 @@ const pages = {
   hero: page('Hero', `<article class="pot-card pot-card--raised pot-hero" data-tone="risk">
 <span class="pot-eyebrow">Verdict · checked 19:49 UTC</span>
 <span class="pot-pill pot-pill--lg" data-tone="risk">Some concerns</span>
-<div class="pot-hero__stat"><span class="pot-hero__figure">62</span><span class="pot-hero__unit">%</span></div>
-<div class="pot-track" role="img" aria-label="Largest LP holder 62 percent"><i data-emphasis="true" style="flex:62"></i><i style="flex:38"></i></div>
-<h2 class="pot-hero__title">One wallet can pull most of the liquidity</h2>
-<p class="pot-hero__sentence">62% of the LP can be withdrawn by one wallet.</p>
+<div class="pot-hero__stat"><span class="pot-hero__figure">29.03</span><span class="pot-hero__unit">%</span></div>
+<div class="pot-track" role="img" aria-label="Largest LP wallet holds 29.03% of the pool shares"><i data-emphasis="true" style="flex:29.03"></i><i style="flex:70.97"></i></div>
+<h2 class="pot-hero__title">LP shares held by one wallet</h2>
+<p class="pot-hero__sentence">One wallet holds 29.03% of this pool’s LP shares.</p>
 </article>`),
   safety: page('Safety', `<div class="pot-safety">
-<div class="pot-cell pot-cell--wide is-wide" data-tone="idle"><div class="pot-ladder"><div class="pot-ladder__tile"><span>Burned</span><b>Not checked</b></div><div class="pot-ladder__tile"><span>Locked</span><b>Not checked</b></div><div class="pot-ladder__tile"><span>Wallets</span><b>Not checked</b></div></div></div>
+<div class="pot-cell pot-cell--wide is-wide" data-tone="idle"><div class="pot-ladder"><div class="pot-ladder__tile"><span>Burned or reserved</span><b>70.97%</b></div><div class="pot-ladder__tile"><span>Locked</span><b>0%</b></div><div class="pot-ladder__tile"><span>Wallets</span><b>29.03%</b></div></div></div>
 <div class="pot-cell pot-cell--wide is-wide" data-tone="watch"><div class="pot-gauge" data-tone="watch"><svg viewBox="0 0 200 118"></svg></div></div>
 <div class="pot-cell" data-tone="safe">Mint</div>
 <div class="pot-cell" data-tone="safe">Freeze</div>
@@ -235,7 +235,7 @@ test('fixture pages keep their width, focus, and serious axe results clear', asy
       if (name === 'hero') {
         const hero = await call('Runtime.evaluate', { expression: `(() => { const figure = document.querySelector('.pot-hero__figure'); const unit = document.querySelector('.pot-hero__unit'); return JSON.stringify({ figure: figure && figure.textContent, unit: unit && unit.textContent }); })()`, returnByValue: true });
         const shown = JSON.parse(hero.result.value);
-        assert.equal(shown.figure, '62');
+        assert.equal(shown.figure, '29.03');
         assert.equal(shown.unit, '%');
       }
       if (name === 'briefing-unread') {
@@ -299,8 +299,10 @@ test('fixture pages keep their width, focus, and serious axe results clear', asy
     }
     await call('Page.navigate', { url: origin + '/home' });
     for (let i = 0; i < 30; i += 1) {
-      const ready = await call('Runtime.evaluate', { expression: 'document.title', returnByValue: true });
-      if (ready.result.value === 'Home') break;
+      // The title is available before the two render-blocking stylesheets finish.
+      const ready = await call('Runtime.evaluate', { expression: 'document.title === "Home" && document.readyState === "complete" && document.styleSheets.length >= 2', returnByValue: true });
+      if (ready.result.value === true) break;
+      assert.ok(i < 29, 'Home styles did not load before measuring the navigation');
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     await call('Emulation.setDeviceMetricsOverride', { width: 420, height: 844, deviceScaleFactor: 1, mobile: false });

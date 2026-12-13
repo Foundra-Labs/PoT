@@ -218,7 +218,7 @@
 .segments button{flex:1;min-height:2.4rem;border:0;border-radius:0;background:transparent;color:inherit;font:inherit}
 .segments button[aria-pressed=true]{background:#14352e;color:#d7fff2}
 .chartWrap{min-width:0}
-.chartWrap svg{width:100%;height:auto;display:block}
+.chartWrap svg{width:100%;display:block}
 .axis{fill:var(--muted-foreground);font-size:8px}
 .legend i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;background:#0072B2;margin-right:.2rem}
 .legend i[data-up='1']{background:#009E73}
@@ -241,8 +241,11 @@
 @media(max-width:420px){.safetyGrid{grid-template-columns:1fr}.segments{max-width:none}}
 .holderMap svg,.holderPlot{width:100%;height:auto;max-height:300px}
 .holderMap text{fill:var(--pot-text)}
-.holderTable{width:100%;border-collapse:collapse;font:500 13px var(--pot-font-mono);table-layout:fixed}
-.holderTable th,.holderTable td{text-align:left;height:auto;min-height:44px;padding:8px;border-bottom:1px solid var(--pot-line);overflow-wrap:anywhere}
+.holderTable{width:100%;border-collapse:separate;border-spacing:0;font:500 13px var(--pot-font-mono);table-layout:auto}
+.holderTable th,.holderTable td{text-align:left;height:auto;min-height:44px;padding:6px 10px;border-bottom:1px solid var(--pot-line);overflow-wrap:normal;word-break:normal;vertical-align:middle}
+.holderTable th:first-child,.holderTable td:first-child{font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:18px}
+.holderTable th:nth-child(2),.holderTable td:nth-child(2){padding-left:18px;padding-right:18px}
+.holderTable th:last-child,.holderTable td:last-child{text-align:right;font-family:var(--pot-font-mono);white-space:nowrap;padding-left:18px}
 .holderTable a{color:var(--pot-brand-500)}
 @media (min-width:1024px){.holderMap svg,.holderPlot{max-height:380px}}
 @media(min-width:800px){.safetyGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.priceRow{grid-template-columns:repeat(4,minmax(0,1fr))}}

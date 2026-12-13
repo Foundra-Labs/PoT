@@ -5,12 +5,20 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url), ts = require('typescript');
 const workspace = await readFile(new URL('../components/wallet-workspace.tsx', import.meta.url), 'utf8');
-const source = `import { advanceWalletSessionRevision, bindSignedWalletProvider, notifyWalletSession, providerAddress, serializeWalletMutation } from '${new URL('../lib/proof/wallet-session-client.mjs', import.meta.url).href}';\n`
+const source = `import { adminAccessProblem } from '${new URL('../lib/proof/account-security.mjs', import.meta.url).href}';
+import { advanceWalletSessionRevision, bindSignedWalletProvider, notifyWalletSession, providerAddress, serializeWalletMutation } from '${new URL('../lib/proof/wallet-session-client.mjs', import.meta.url).href}';\n`
   + workspace.slice(workspace.indexOf('export async function walletApi'), workspace.indexOf('function save('));
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { walletApi } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { readWorkspaceAccount, walletApi } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 const first = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV', second = 'So11111111111111111111111111111111111111112';
 const next = () => new Promise(resolve => setImmediate(resolve));
+function actionOf(url, options) {
+  const path = String(url);
+  if (path.includes('/api/auth/wallet/verify')) return 'verify';
+  if (path.includes('/api/auth/logout')) return 'logout';
+  if (path.includes('/api/auth/wallet/challenge')) return 'challenge';
+  return JSON.parse(options.body).action;
+}
 function browser(t) {
   const descriptors = new Map(['window', 'fetch'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const events = [], sync = [], target = new EventTarget(), storage = new Map();
@@ -33,7 +41,7 @@ test('wallet changed before verification never sends a sign-in request', async t
 test('a provider switch during verification immediately revokes the new cookie before publishing any admin session', async t => {
   const { events, sync } = browser(t), provider = { publicKey: first }, actions = [];
   globalThis.fetch = async (url, options) => {
-    const { action } = JSON.parse(options.body); actions.push(action);
+    const action = actionOf(url, options); actions.push(action);
     if (action === 'verify') { provider.publicKey = second; return Response.json({ address: first }); }
     return Response.json({ ok: true });
   };
@@ -46,7 +54,7 @@ test('a provider switch during verification immediately revokes the new cookie b
 test('failed compensating logout blocks private views with a retry notice instead of announcing the newly issued session', async t => {
   const { events, sync } = browser(t), provider = { publicKey: first };
   globalThis.fetch = async (url, options) => {
-    if (JSON.parse(options.body).action === 'verify') { provider.publicKey = second; return Response.json({ address: first }); }
+    if (actionOf(url, options) === 'verify') { provider.publicKey = second; return Response.json({ address: first }); }
     return Response.json({ error: 'Unavailable' }, { status: 503 });
   };
   await assert.rejects(walletApi('verify', {}, { provider, address: first }), /sign-out could not be confirmed/);
@@ -71,7 +79,7 @@ test('successful sign-in binds the exact signer before notifying account views a
 test('an in-flight sign-out completes before a later sign-in can set a new session cookie', async t => {
   const { events } = browser(t), calls = []; let finishLogout;
   globalThis.fetch = async (url, options) => {
-    const { action } = JSON.parse(options.body); calls.push(action);
+    const action = actionOf(url, options); calls.push(action);
     if (action === 'logout') return new Promise(resolve => finishLogout = () => resolve(Response.json({ ok: true })));
     return Response.json({ address: first });
   };
@@ -80,4 +88,17 @@ test('an in-flight sign-out completes before a later sign-in can set a new sessi
   finishLogout(); await Promise.all([logout, verify]);
   assert.deepEqual(calls, ['logout', 'verify']);
   assert.deepEqual(events.filter(([name]) => name === 'pot-wallet-session-changed').map(([, detail]) => detail.action), ['logout', 'verify']);
+});
+
+test('account and portfolio accept the guest response while surfacing staging and network errors', async t => {
+  browser(t);
+  globalThis.fetch = async url => {
+    assert.equal(url, '/api/account/me');
+    return Response.json({ signedIn: false }, { status: 401 });
+  };
+  assert.deepEqual(await readWorkspaceAccount(), { signedIn: false });
+  globalThis.fetch = async () => Response.json({ error: 'staging_session_expired' }, { status: 401 });
+  await assert.rejects(readWorkspaceAccount(), /Staging sign-in expired/);
+  globalThis.fetch = async () => Response.json({ signedIn: false }, { status: 503 });
+  await assert.rejects(readWorkspaceAccount(), /Account unavailable/);
 });

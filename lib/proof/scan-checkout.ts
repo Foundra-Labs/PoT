@@ -37,7 +37,7 @@ export async function settle(order:Order,owner:string,options:{signature?:string
     await rpc('getSignaturesForAddress',[order.reference,{commitment:'finalized',limit:12}],readOptions);
   if(!Array.isArray(sigs))throw Object.assign(Error('Payment history is temporarily unavailable.'),{status:503});
   let unavailable=false;
-  for(const row of sigs.filter((r:any)=>r&&r.err===null&&typeof r.signature==='string').slice(0,8)){
+  for(const row of sigs.filter(r=>r&&r.err===null&&typeof r.signature==='string').slice(0,8)){
     let tx;
     try{tx=await rpc('getTransaction',[row.signature,{encoding:'jsonParsed',commitment:'finalized',maxSupportedTransactionVersion:1}],readOptions);}
     catch(error){
@@ -101,6 +101,10 @@ export async function releaseUnpaidInvoice(order:Order,owner:string){
     return {voided:false,settled:true};
   }
   if(truncated)throw Object.assign(Error('Payment history for this checkout is incomplete. It stays saved.'),{status:409});
+  // A signed payment can be in flight before Solana indexes its reference.
+  if(await store.first('SELECT 1 FROM leases WHERE name=? AND expires>unixepoch()', 'wallet-submit:'+order.reference)){
+    throw Object.assign(Error('Payment submission is still pending. Check payment status before cancelling.'),{status:409});
+  }
   const removed=await store.run(`DELETE FROM system_state WHERE key=? AND json_extract(value_json,'$.reference')=?
     AND EXISTS (SELECT 1 FROM leases WHERE name=? AND owner=? AND expires>unixepoch())`,
     id,order.reference,'chain-scan:'+order.account,owner);

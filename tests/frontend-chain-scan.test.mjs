@@ -13,6 +13,7 @@ import {WALLET_SESSION_REVISION_KEY} from '../lib/proof/wallet-session-client.mj
 const require=createRequire(import.meta.url),ts=require('typescript');
 const source=(await readFile(new URL('../components/chain-scan.tsx',import.meta.url),'utf8'))
   .replace("import { beginScanAttempt } from '@/lib/proof/browser-activity.mjs';","const beginScanAttempt=(tool,entry)=>{globalThis.__scanEvents?.push({tool,entry,outcome:'start'});return outcome=>globalThis.__scanEvents?.push({tool,entry,outcome});};")
+  .replace("import { reviewSolanaPay, reviewWalletTransaction } from '@/components/wallet-review';", "const reviewWalletTransaction=options=>window.review(options); const reviewSolanaPay=(...args)=>window.reviewPay(...args);")
   .replace("import { WalletPicker } from './wallet-picker';", "const WalletPicker=()=>null;")
   .replace("import { walletBrowserLinks } from '@/lib/proof/phantom-browse.mjs';", "const walletBrowserLinks=()=>[];")
   .replace("import { STAGING_ORIGIN } from '@/lib/proof/site-origins.mjs';", "const STAGING_ORIGIN='https://staging.example';")
@@ -144,10 +145,15 @@ function injectStandardWallet(scope,address,send){
   }));
   return sending;
 }
+function approveReview(options){
+  const simulated=options.transaction.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64');
+  return options.onApprove(simulated,async()=>assert.fail('send-only wallet has no separate relay'));
+}
 function installBrowser(t){
   const names=['window','document','sessionStorage','fetch','__scanHooks'],original=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   const memory=new Map();
   Object.defineProperty(globalThis,'window',{value:new EventTarget(),configurable:true,writable:true});
+  window.review=approveReview;
   Object.defineProperty(globalThis,'document',{value:Object.assign(new EventTarget(),{hidden:false}),configurable:true,writable:true});
   Object.defineProperty(globalThis,'sessionStorage',{value:{getItem:key=>memory.get(key)||null,setItem:(key,value)=>memory.set(key,value),removeItem:key=>memory.delete(key)},configurable:true,writable:true});
   t.after(()=>{for(const name of names){const descriptor=original.get(name);if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}});
@@ -366,7 +372,7 @@ test('a payment error stays on screen for a guest and after the checkout remount
   assert.match(render({guest:true,paymentMessage:text}),/Payment cancelled in your wallet/);
 });
 
-test('pay opens the wallet in the tap, and a later error survives a remount',async t=>{
+test('payment opens the wallet on the explicit review tap, and a later error survives a remount',async t=>{
   const memory=installBrowser(t);
   const local=new Map();
   const storage={getItem:key=>local.get(key)??null,setItem:(key,value)=>local.set(key,value),removeItem:key=>local.delete(key)};
@@ -407,12 +413,37 @@ test('pay opens the wallet in the tap, and a later error survives a remount',asy
   const fetches=[];
   const previous=globalThis.fetch;
   globalThis.fetch=async(url,options)=>{fetches.push(options?.body?JSON.parse(options.body).action:'get');return previous(url,options);};
+  window.review=async()=>{throw Object.assign(Error('Review cancelled.'),{code:4001});};
   checkout().onApprove();
+  await next();
+  assert.deepEqual(calls,[]);
+  assert.equal(local.get(scanPaymentAttemptKey(invoice)),undefined);
+  assert.match(checkout().paymentMessage,/review cancelled/);
+  window.review=async()=>{throw Error('Unable to simulate this transaction. Nothing was sent.');};
+  checkout().onApprove();
+  await next();
+  assert.deepEqual(calls,[]);
+  assert.equal(local.get(scanPaymentAttemptKey(invoice)),undefined);
+  assert.match(checkout().paymentMessage,/Unable to simulate/);
+  let approve;
+  window.review=options=>new Promise((resolve,reject)=>{
+    assert.deepEqual(options.intent,{kind:'scan',reference:invoice.reference});
+    assert.equal(options.stillCurrent(),true);
+    approve=()=>approveReview(options).then(resolve,reject);
+  });
+  checkout().onApprove();
+  assert.deepEqual(calls,[]);
+  assert.equal(local.get(scanPaymentAttemptKey(invoice)),undefined);
+  assert.equal(checkout().busy,'payment-review');
+  approve();
   assert.deepEqual(calls,['wallet']);
   assert.equal(seen,blockhash);
   assert.deepEqual(fetches,[]);
   await next();
   assert.equal(local.get(scanPaymentAttemptKey(invoice)),signature);
+  checkout().onCancel();
+  assert.match(checkout().paymentMessage,/payment may still be confirming/);
+  assert.equal(fetches.includes('cancel-checkout'),false);
   cleanup();
   memory.set(SCAN_PAYMENT_TRACE_KEY,JSON.stringify({step:'wallet-error:4100',message:'Payment could not be confirmed. Check the saved payment and your wallet activity before trying again. (4100: Internal error)'}));
   const reloaded=harness({checkoutOnly:true});
@@ -550,5 +581,39 @@ test('cancel checkout removes a stuck saved invoice only after the server voids 
   assert.equal(local.get(scanPaymentAttemptKey(order)),undefined);
   assert.equal(checkout().paymentMessage,'Saved checkout cancelled. No matching payment was found. You can start a new one.');
   assert.doesNotMatch(render(checkout()),/View saved checkout/);
+  cleanup();
+});
+
+test('manual Solana Pay copy waits for review and a copied request prompts recovery instead of a second payment',async t=>{
+  installBrowser(t);
+  const local=new Map();
+  window.localStorage={getItem:key=>local.get(key)??null,setItem:(key,value)=>local.set(key,value),removeItem:key=>local.delete(key)};
+  window.location={search:'?view=credits&plan=single',origin:'https://proof.example.test'};
+  const saved={...access,orders:[order],payment:{price:5_000_000,creditPackPrice:15_000_000,monthlyPrice:150_000_000}};
+  globalThis.fetch=async()=>Response.json(saved);
+  const ui=harness({checkoutOnly:true}),cleanup=ui.mount();await next();
+  const checkout=()=>all(ui.render(),node=>node.type?.name==='ScanCheckout')[0].props;
+  const link=scanPaymentLink(order,wallet);
+  assert.match(render(checkout()),/Review Solana Pay request/);
+  assert.doesNotMatch(render(checkout()),/solana:/);
+  window.reviewPay=async()=>{throw Object.assign(Error('cancelled'),{code:4001});};
+  checkout().onCopy(link);await next();
+  assert.match(checkout().paymentMessage,/No request was copied/);
+  assert.equal(local.size,0);
+  let submitted;
+  window.reviewPay=async(id,details,current,approve,mode)=>{
+    assert.equal(id,reference);
+    assert.equal(mode,'copy');
+    assert.deepEqual(details,{payer:wallet,recipient:treasury,amount:'0.015 SOL'});
+    assert.equal(current(),true);
+    submitted=true;
+    await approve();
+  };
+  checkout().onCopy(link);await next();
+  assert.equal(submitted,true);
+  assert.equal(local.get(scanPaymentAttemptKey(order)),'external');
+  assert.match(render(checkout()),/Check payment status after approval/);
+  assert.doesNotMatch(render(checkout()),/Review Solana Pay request|Checkout with wallet/);
+  assert.ok(render(checkout()).includes('solana:'+treasury));
   cleanup();
 });

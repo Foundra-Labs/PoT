@@ -5,7 +5,7 @@ import VerdictReceipt from '@/components/verdict-receipt';
 import { isMintAddress } from '@/lib/proof/mint-quick-check.mjs';
 import { getStore } from '@/lib/proof/runtime';
 import { shareOrigin } from '@/lib/proof/site-origins.mjs';
-import { buildVerdictReceipt, loadStoredReceipt, readVerdictSnapshot, verdictArchiveId, verdictSnapshotId } from '@/lib/proof/verdict-receipt.mjs';
+import { buildVerdictReceipt, loadStoredReceipt, readVerdictSnapshot, receiptMetadataTitle, verdictArchiveId, verdictSnapshotId } from '@/lib/proof/verdict-receipt.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,7 @@ export async function generateMetadata(props: ReceiptProps) {
   const origin = shareOrigin((env as { POT_SITE_URL?: string }).POT_SITE_URL || '');
   const image = origin + '/api/share-card?mint=' + model.mint + (snapshot ? '&v=' + snapshot : '');
   const page = origin + model.sharePath + (snapshot ? '?snapshot=' + snapshot : '');
-  const title = (model.symbol ? model.symbol + ' · ' : '') + model.label + ' | Proof of Touch';
+  const title = receiptMetadataTitle(model);
   const description = model.sentence || 'Check any Solana token before you buy it.';
   return {
     metadataBase: new URL(origin),

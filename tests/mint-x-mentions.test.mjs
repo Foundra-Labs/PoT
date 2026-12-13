@@ -106,7 +106,7 @@ test('a claim label and a capped excerpt leave the parser', () => {
   const tail = 'TAIL_SHOULD_BE_CUT';
   const long = findMintMentionLinks({ data: [row('8', { text: ('word '.repeat(80) + mint + ' ' + tail) })], meta: { result_count: 1 } }, mint, at - 86_400_000, at);
   assert.equal(long.matches[0].excerpt.endsWith('…'), true);
-  assert.equal(long.matches[0].excerpt.length <= 180, true);
+  assert.equal(long.matches[0].excerpt.length <= 280, true);
   assert.equal(long.matches[0].excerpt.includes(tail), false);
   assert.equal(/[\u0000-\u001f]/.test(long.matches[0].excerpt), false);
 });

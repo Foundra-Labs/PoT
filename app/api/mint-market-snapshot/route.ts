@@ -35,19 +35,19 @@ export async function GET(request: Request) {
       if (!('pool' in snapshot) || snapshot.kind !== 'market') return finishMintMarket(snapshot, read(1500));
       const [finished, lp] = await Promise.all([
         finishMintMarket(snapshot, read(1500)),
-        readPoolLp(snapshot.pool, read(1000)),
+        readPoolLp(snapshot.pool, read(1000), mint),
       ]);
       return { ...finished, lp };
     });
     const lp = result.kind === 'market' && result.lp && typeof result.lp === 'object'
-      ? result.lp as { status?: unknown; reason?: unknown; href?: unknown; slot?: unknown; unavailable?: unknown }
+      ? result.lp
       : null;
     const market = storedMarketSummary(result);
     if (lp || market) {
       try {
         await store.putState(storedLpKey(mint), {
           mint, checkedAt: result.checkedAt || new Date().toISOString(),
-          ...(lp ? { lp: { status: lp.status, reason: lp.reason, href: lp.href, slot: lp.slot, unavailable: lp.unavailable } } : {}),
+          ...(lp ? { lp } : {}),
           ...(market ? { market } : {}),
         });
       } catch { /* Market data still returns. Claim comparison uses the live response. */ }

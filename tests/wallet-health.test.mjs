@@ -13,7 +13,7 @@ import { connectedRevoke } from '../lib/proof/wallet.mjs';
 import { healthCheckWallet, validWalletHealthQuery, walletHealthReadPath, walletPageAddress, walletPageHref } from '../lib/proof/wallet-health-query.mjs';
 import { loadWalletHealth, PRICE_BUDGET_MS, PRICE_CACHE_MS, PRICE_CALL_CAP, RATE_BACKOFF_MS, RATE_RETRY_LIMIT, WALLET_MINT_CAP, priceCapOrder, readPrices, walletBalanceSkip } from '../lib/proof/wallet-health-read.mjs';
 import { countLabel, countPhrase, joinClauses } from '../lib/proof/count-label.mjs';
-import { attentionHeadline, emptySection, failedSources, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
+import { attentionHeadline, emptySection, failedSources, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone, walletShareSources } from '../lib/proof/wallet-sections.mjs';
 import { withProOrPublic } from '../lib/proof/wallet-health.mjs';
 import {
   QUANTUM_RUG_MINT, QUANTUM_RUG_SOURCE, assembleBriefing, authorityFindings, buildRevokeTransaction,
@@ -518,8 +518,12 @@ test('the client signs only a single Revoke for the connected owner and that tok
   assert.equal(connectedRevoke(make([new TransactionInstruction({ programId: new PublicKey(spl), keys: [...revoke().keys].reverse(), data: Buffer.from([5]) })]), wallet, delegateAccount), false);
   const page = readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8');
   assert.match(page, /connectedRevoke\(tx, address, row\.account\)/);
-  const signAt = page.indexOf('signAndSendTransaction');
-  assert.ok(page.indexOf('connectedRevoke') < signAt);
+  const validation = page.indexOf('connectedRevoke(tx, address, row.account)');
+  const review = page.indexOf('await reviewWalletTransaction(');
+  const approval = page.indexOf('await approveWalletTransaction(');
+  assert.ok(validation < review && review < approval);
+  assert.match(page, /kind: 'revoke', wallet: address, account: row.account, delegate: row.delegate/);
+  assert.doesNotMatch(page, /provider\.signAndSendTransaction/);
 });
 
 test('five thousand mints take at most ten price calls and the rest stay grey', async () => {
@@ -1220,6 +1224,7 @@ test('the wallet renders a source label on each holding and hides a missing pric
     .replace(/from (['"])@\/lib\/proof\/([^'"]+)\1/g, (_, quote, name) => `from ${quote}${new URL('../lib/proof/' + name, import.meta.url).href}${quote}`)
     .replace(/from (['"])@solana\/web3\.js\1/g, (_, quote) => `from ${quote}${pathToFileURL(require.resolve('@solana/web3.js')).href}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}${new URL('../components/wallet-picker.tsx', import.meta.url).href}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${new URL('../components/ui/pot.tsx', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   const pot = compile(readFileSync(new URL('../components/ui/pot.tsx', import.meta.url), 'utf8'));
@@ -1386,6 +1391,7 @@ test('a 429 from each wallet price provider keeps a labelled partial and does no
     .replace(/from (['"])@\/lib\/proof\/([^'"]+)\1/g, (_, quote, name) => `from ${quote}${new URL('../lib/proof/' + name, import.meta.url).href}${quote}`)
     .replace(/from (['"])@solana\/web3\.js\1/g, (_, quote) => `from ${quote}${pathToFileURL(require.resolve('@solana/web3.js')).href}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}${new URL('../components/wallet-picker.tsx', import.meta.url).href}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${new URL('../components/ui/pot.tsx', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   const pot = compile(readFileSync(new URL('../components/ui/pot.tsx', import.meta.url), 'utf8'));
@@ -1421,6 +1427,13 @@ test('a 429 from each wallet price provider keeps a labelled partial and does no
   assert.match(submitted, /disabled="">Revoke</);
   assert.match(submitted, /Check status/);
   assert.ok(submitted.includes('https://solscan.io/tx/' + signature));
+
+  const unknown = renderApprovals({ ...pending, status: 'unavailable', signature: '' });
+  assert.match(unknown, /No transaction ID came back/);
+  assert.match(unknown, /disabled="">Revoke</);
+  assert.match(unknown, /Transaction signature from your wallet/);
+  assert.match(unknown, /Check status/);
+  assert.doesNotMatch(unknown, /solscan\.io\/tx/);
 
   const verified = { ...pending, status: 'finalized', approval: 'cleared', observedAt: '2026-12-05T21:07:00.000Z' };
   const finalized = renderApprovals(verified);
@@ -1593,6 +1606,7 @@ test('the wallet briefing renders a CoinGecko price and a labelled fallback, nev
     .replace(/from (['"])@\/lib\/proof\/([^'"]+)\1/g, (_, quote, name) => `from ${quote}${new URL('../lib/proof/' + name, import.meta.url).href}${quote}`)
     .replace(/from (['"])@solana\/web3\.js\1/g, (_, quote) => `from ${quote}${pathToFileURL(require.resolve('@solana/web3.js')).href}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}${new URL('../components/wallet-picker.tsx', import.meta.url).href}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${new URL('../components/ui/pot.tsx', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   const pot = compile(readFileSync(new URL('../components/ui/pot.tsx', import.meta.url), 'utf8'));
@@ -1670,4 +1684,21 @@ test('the wallet briefing renders a CoinGecko price and a labelled fallback, nev
   assert.equal(notes.includes('$'), false);
   assert.equal(notes.includes('999'), false);
   assert.equal(walletHeroTone({ counts: { green: 1, amber: 0, red: 0, grey: 0 }, checked: 1, priceStatus: 'ok', listingStatus: 'ok', mintStatus: 'ok', airdropStatus: 'ok', authorityStatus: 'ok', coverage: [{ status: 'ok' }], delegates: [], authorities: [], partials: partial }), 'idle');
+});
+
+test('wallet share credits cite CoinGecko only when a priced row came from CoinGecko', () => {
+  assert.deepEqual(walletShareSources([
+    { usdText: '$1.25', source: 'DEX Screener' },
+    { usdText: '$2.00', source: 'CoinGecko' },
+    { usdText: '', source: 'CoinGecko' },
+    { usdText: 'pending', source: 'CoinGecko' },
+  ]), ['CoinGecko']);
+  assert.deepEqual(walletShareSources([
+    { usdText: '$3.00', source: 'DEX Screener' },
+    { usdText: '$4.00', source: 'GeckoTerminal' },
+  ]), ['GeckoTerminal']);
+  assert.deepEqual(walletShareSources([{ usdText: '$9.00', source: 'DEX Screener' }]), []);
+  const page = readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8');
+  assert.match(page, /walletShareSources/);
+  assert.doesNotMatch(page, /credits=\{priced \?/);
 });

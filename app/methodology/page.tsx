@@ -29,7 +29,7 @@ export default function MethodologyPage() {
       <h1>Sources &amp; methodology</h1>
       <p>What we observed, how we interpreted it, and what you can check for yourself.</p>
       <nav aria-label="On this page">
-        <a href="#sources">Data sources</a><a href="#ranking">Ranking &amp; risk</a><a href="#receipts">Bundle receipts</a><a href="#launch-history">Deep scan</a><a href="#credits">Access &amp; credits</a>
+        <a href="#sources">Data sources</a><a href="#pool-shares">Pool shares</a><a href="#ranking">Ranking &amp; risk</a><a href="#receipts">Bundle receipts</a><a href="#launch-history">Deep scan</a><a href="#credits">Access &amp; credits</a>
       </nav>
     </header>
     <section id="sources" className={styles.section}>
@@ -38,6 +38,11 @@ export default function MethodologyPage() {
       <dl className={styles.sourceList}>{sources.map(([name,detail,url]) =>
         <div key={name}><dt><a href={url} rel="noreferrer">{name} ↗</a></dt><dd>{detail}</dd></div>)}</dl>
       <p>“Retrieved” means when the app fetched a response. An observation time, where the source supplies one, tells you when the underlying data was recorded. A recent request can return older or partial data. A saved report does not update itself, and an unavailable measurement is not zero.</p>
+    </section>
+    <section id="pool-shares" className={styles.section}>
+      <h2>Liquidity pool shares</h2>
+      <p>For PumpSwap and Raydium CPMM and AMM v4 pools, we divide each wallet’s LP balance by the total shares the pool uses for withdrawals. The pool can still count shares after their tokens are burned. A wallet holding every remaining LP token may own only a fraction of the pool.</p>
+      <p>Burned or reserved shares include protocol minimums. We show recognized lockers separately. If the sampled accounts do not explain the entire LP supply, wallet ownership stays unverified. Shares describe one pool at a finalized slot. Fees and withdrawal rules can affect the amount a wallet receives. We do not estimate withdrawal shares for concentrated liquidity positions.</p>
     </section>
     <section id="ranking" className={styles.section}>
       <h2>Activity is not safety</h2>

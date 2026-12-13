@@ -18,8 +18,8 @@ export default function WalletSessionBoundary({ children }: { children: ReactNod
     const guard = createWalletSessionGuard({
       logout: (stillCurrent: () => boolean) => serializeWalletMutation(async () => {
         if (!stillCurrent()) return { superseded: true };
-        const response = await fetch('/api/wallet', { method: 'POST', credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'logout' }), signal: AbortSignal.timeout(10000) });
+        const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' }, body: JSON.stringify({}), signal: AbortSignal.timeout(10000) });
         const result = await response.json() as { ok?: boolean };
         if (!response.ok || result.ok !== true) throw new Error('Sign-out unavailable.');
         return { revision: advanceWalletSessionRevision() };
@@ -44,20 +44,22 @@ export default function WalletSessionBoundary({ children }: { children: ReactNod
       if (walletPaymentApproving() || guard.blocked || document.visibilityState === 'hidden') return;
       const current = ++check; controller?.abort(); controller = new AbortController(); const abort = controller;
       try {
-        const response = await fetch('/api/account?summary=1', { credentials: 'same-origin', cache: 'no-store',
+        const response = await fetch('/api/account/me', { credentials: 'same-origin', cache: 'no-store',
           signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) });
-        const state = await response.json() as { signedIn?: boolean; address?: string };
-        if (stopped || walletPaymentApproving() || current !== check || abort.signal.aborted || !response.ok) return;
-        if (state.signedIn !== true || typeof state.address !== 'string') { if (verifiedAddress) guard.clear(); return; }
-        verifiedAddress = state.address;
+        const state = await response.json() as { error?: string; signedIn?: boolean; address?: string; identities?: { wallets?: { address?: string; signedIn?: boolean }[] } };
+        const sessionAddress = typeof state.address === 'string' ? state.address : state.identities?.wallets?.find(row => row.signedIn)?.address;
+        if (stopped || walletPaymentApproving() || current !== check || abort.signal.aborted) return;
+        if (!response.ok && !(response.status === 401 && state.signedIn === false && !state.error)) return;
+        if (state.signedIn !== true || typeof sessionAddress !== 'string') { if (verifiedAddress) guard.clear(); return; }
+        verifiedAddress = sessionAddress;
         let hint: { id?: string; address?: string } | null = null;
         try { hint = JSON.parse(sessionStorage.getItem(WALLET_PROVIDER_HINT_KEY) || 'null'); } catch { /* Optional. */ }
         const providers = walletProviders(window);
-        const selected = providers.find((row: { provider: unknown }) => providerAddress(row.provider) === state.address)
-          || (hint?.address === state.address ? providers.find((row: { id: string }) => row.id === hint?.id) : null);
+        const selected = providers.find((row: { provider: unknown }) => providerAddress(row.provider) === sessionAddress)
+          || (hint?.address === sessionAddress ? providers.find((row: { id: string }) => row.id === hint?.id) : null);
         // A provider can be absent during mobile return or not injected in a new
         // tab. Absence does not invent a disconnect or revoke a valid session.
-        if (selected) guard.bind(selected.provider, state.address, selected.id);
+        if (selected) guard.bind(selected.provider, sessionAddress, selected.id);
       } catch { /* Server-side checks remain authoritative when this read fails. */ }
     };
     const changed = (event: Event) => {

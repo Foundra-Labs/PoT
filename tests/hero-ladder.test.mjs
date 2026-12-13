@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { classifyFungibleHolders } from '../lib/proof/mint-market-snapshot.mjs';
-import { designTone, heroFigure, presentHero, toneLabel } from '../lib/proof/readout.mjs';
+import { claimStatus, designTone, heroFigure, presentHero, toneLabel } from '../lib/proof/readout.mjs';
 import { plainReading, readingFacts } from '../lib/proof/scanner-summary.mjs';
 import { alignVerdict, safetyCells, uncheckedChecks } from '../lib/proof/token-page.mjs';
 import { attentionCount, attentionHeadline, couldNotRead, failedSources, partialRead, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
@@ -21,7 +21,7 @@ test('heroFigure follows the concern, watch, unchecked, and clean ladder', () =>
   assert.equal(lp.unit, '%');
   assert.equal(lp.tone, 'risk');
   assert.equal(lp.tone, designTone({ title: '62% of the LP can be withdrawn by one wallet', status: 'withdrawable' }));
-  assert.equal(lp.title, 'One wallet can pull most of the liquidity');
+  assert.equal(lp.title, 'LP shares held in wallets');
 
   const buyers = heroFigure([{ title: early(4), alert: true, href }]);
   assert.equal(buyers.value, '4');
@@ -122,11 +122,45 @@ test('unchecked checks skip the launch-window omission and an unread NFT LP', ()
   assert.equal(uncheckedChecks(clean, burned), 0);
 });
 
+test('LP headlines distinguish one wallet from a group even when shares round to the same label', () => {
+  for (const [walletCount, share, value, title] of [
+    [1, '29.03%', '29.03', 'LP shares held by one wallet'],
+    [1, '50%', '50', 'LP shares held by one wallet'],
+    [1, '50.01%', '50.01', 'One wallet holds most of the LP shares'],
+    [1, 'less than 0.01%', '<0.01', 'LP shares held by one wallet'],
+    [1, 'more than 99.99%', '>99.99', 'One wallet holds most of the LP shares'],
+    [3, '80%', '80', 'LP shares held in wallets'],
+  ]) {
+    const reason = (walletCount === 1 ? 'One wallet holds ' : '3 wallets hold ') + share + ' of this pool’s LP shares.';
+    const wallets = share.replace(/%$/, '');
+    const lp = { status: 'withdrawable', reason, href, ladder: { walletCount, wallets, largest: wallets } };
+    const reading = plainReading(readingFacts({ lp }));
+    assert.equal(reading.reasons[0].title, reason);
+    assert.deepEqual(reading.heroFigure, { value, unit: '%', title, sentence: reason, tone: 'risk' });
+  }
+  const legacy = { status: 'withdrawable', reason: 'Held in wallets.', href, ladder: { wallets: '81', largest: '81' } };
+  const reading = plainReading(readingFacts({ lp: legacy }));
+  assert.equal(reading.heroFigure.title, legacy.reason);
+  assert.equal(reading.heroFigure.value, null);
+  const stale = { ...legacy, reason: '100% of the LP can be withdrawn by one wallet.' };
+  assert.equal(plainReading(readingFacts({ lp: stale })).heroFigure.value, null);
+  assert.deepEqual(readingFacts({ lp: { ...legacy, unavailable: 'source unavailable' } }), []);
+});
+
+test('a mixed pool does not settle a blanket LP burn claim', () => {
+  for (const status of ['locked', 'withdrawable']) {
+    for (const burned of ['70.97', 'less than 0.01%', 'more than 99.99%']) {
+      assert.equal(claimStatus('lp-burned', { lp: { status, ladder: { burned } } }), 'unchecked');
+    }
+    assert.equal(claimStatus('lp-burned', { lp: { status, ladder: { burned: '0' } } }), 'mismatch');
+  }
+});
+
 test('a verified LP read carries burned, locked, and wallet shares', () => {
   const system = '11111111111111111111111111111111';
   const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
-  const owner = 'So11111111111111111111111111111111111111112';
-  const held = classifyFungibleHolders(mint, 5n, [{ owner, amount: 5n, address: mint, accountOwner: system }], 9, { base: 4n, quote: 4n });
+  const owner = 'Fyod7DTnRkNALxUDJAdMpKDxHs2CU32bRqv2GRNnRUWE';
+  const held = classifyFungibleHolders(mint, 5n, [{ owner, amount: 5n, address: mint, accountOwner: system }], 9, { base: 4n, quote: 4n, lpReserve: 5n, withdrawalsEnabled: true });
   assert.equal(held.status, 'withdrawable');
   assert.equal(held.ladder.burned, '0');
   assert.equal(held.ladder.locked, '0');
@@ -136,7 +170,7 @@ test('a verified LP read carries burned, locked, and wallet shares', () => {
   assert.equal(held.bars[0].pct, 100);
   assert.equal(held.bars[0].emphasis, true);
   const rows = readingFacts({ lp: held });
-  assert.match(rows[0].title, /^100% of the LP can be withdrawn/);
+  assert.match(rows[0].title, /^One wallet holds 100%/);
   assert.equal(plainReading(rows).heroFigure.value, '100');
   assert.equal(plainReading(rows).heroFigure.tone, 'risk');
 });
@@ -218,7 +252,7 @@ test('LP bucket labels round with the largest remainder and keep a tiny share vi
   const tiny = lpBucketLabels([1n, 1n, 99998n], 100000n);
   assert.equal(tiny[0], 'less than 0.01%');
   assert.equal(tiny[1], 'less than 0.01%');
-  assert.equal(tiny[2], '100');
+  assert.equal(tiny[2], 'more than 99.99%');
 });
 
 test('the wallet hero is green only when every source was checked and nothing needs a look', () => {
@@ -258,11 +292,11 @@ test('the verdict hero renders each ladder step', async () => {
     { id: 'top10', label: 'Top 10 holders', value: '41.00%', href, reason: null, api: null },
     { id: 'mint', label: 'Mint authority', value: 'Revoked', href, reason: null, api: null },
   ];
-  const render = hero => renderToStaticMarkup(createElement(View, {
+  const render = (hero, bars = [{ pct: 62, emphasis: true }, { pct: 38 }]) => renderToStaticMarkup(createElement(View, {
     name: 'Jupiter', symbol: 'JUP', imageUrl: null, initials: 'JU', figures: [],
     headline: hero.title || 'Verdict', verdictTone: hero.tone, verdictLabel: hero.tone === 'risk' ? 'Some concerns' : hero.tone === 'safe' ? 'Clean' : 'Not checked',
     reasons: [], advice: 'This is not investment advice.', cells, apiOn: false, onToggle: () => {}, disagreements: [], gt: null, hero,
-    strip: { kind: 'lp', bars: [{ pct: 62, emphasis: true }, { pct: 38 }] },
+    strip: { kind: 'lp', bars },
     split: { wallets: 25.6, programs: 38.4 },
   }));
   const concern = render(heroFigure([{ title: early(4), alert: true, href }]));
@@ -271,6 +305,11 @@ test('the verdict hero renders each ladder step', async () => {
   assert.match(concern, /wallets/);
   assert.match(concern, /pot-safety/);
   assert.match(concern, /pot-ladder/);
+  assert.match(concern, /Burned or reserved/);
+  assert.match(concern, /Largest LP wallet holds 62% of the pool shares/);
+  const tiny = render(heroFigure([{ title: 'One wallet holds less than 0.01% of this pool’s LP shares.', status: 'withdrawable', lpWalletCount: 1, href }]), [{ pct: 0.01, label: 'less than 0.01%' }]);
+  assert.match(tiny, /&lt;0\.01<sup>%<\/sup>/);
+  assert.match(tiny, /Largest LP wallet holds less than 0\.01% of the pool shares/);
   assert.match(concern, /Not checked/);
   const watch = render(heroFigure([{ title: 'Top 10 token accounts hold 41% of mint supply', level: 'watch', href }]));
   assert.match(watch, /data-tone="watch"/);
@@ -311,6 +350,7 @@ test('the wallet entry, unread card, revoke, and share match the briefing mockup
     .replace(/from (['"])@\/lib\/proof\/([^'"]+)\1/g, (_, quote, name) => `from ${quote}${new URL('../lib/proof/' + name, import.meta.url).href}${quote}`)
     .replace(/from (['"])@solana\/web3\.js\1/g, (_, quote) => `from ${quote}${pathToFileURL(createRequire(import.meta.url).resolve('@solana/web3.js')).href}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}${new URL('../components/wallet-picker.tsx', import.meta.url).href}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${new URL('../components/ui/pot.tsx', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   const pot = compile(readFileSync(new URL('../components/ui/pot.tsx', import.meta.url), 'utf8'));
@@ -336,6 +376,7 @@ test('the wallet entry, unread card, revoke, and share match the briefing mockup
   assert.match(source, /unread \? null : <Card/);
   assert.equal(attentionHeadline(1), 'thing needs attention now');
   assert.equal(attentionHeadline(3), 'things need attention now');
-  assert.match(source, /signAndSendTransaction/);
+  assert.match(source, /await reviewWalletTransaction\(/);
+  assert.match(source, /await approveWalletTransaction\(/);
   assert.match(source, /openWalletPicker\(\)/);
 });

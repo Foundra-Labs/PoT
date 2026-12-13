@@ -1,6 +1,6 @@
 ![foundra](public/foundra-mark.png)
 
-# Proof of Touch
+# Proof of Touch: Solana Rug Check, With Receipts
 
 Proof of Touch checks a Solana token against live chain, market, and exact-mint social evidence. The reading is deterministic. A plain-English explanation can follow it, and that explanation does not change the reading.
 
@@ -33,7 +33,7 @@ A dated receipt saved from that token. The snapshot keeps the verdict, the evide
 | `/onchain/networks/solana/tokens/{mint}/info` | Name, logo, holder count, GT score, authority cross-check | 5 minutes | Analyst, then public GeckoTerminal |
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | Holder map and the concentration fallback when `getTokenLargestAccounts` fails | 5 minutes | Analyst. Public GeckoTerminal returns 401 for holders |
 | `/onchain/search/pools` | Name and ticker search. The page does not auto-pick | 60 seconds | Analyst, then public GeckoTerminal |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Price chart for 1h, 24h, 7d, and 30d | 5 minutes | Analyst, public fallback |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Price chart for 1m, 15m, 1hr, 4hr, 24hr, and w | 5 minutes | Analyst, public fallback |
 | `/onchain/networks/solana/pools/{pool}/trades` | Recent trades | 5 minutes | Analyst, public fallback |
 | `/onchain/networks/solana/trending_pools` | Whether the token is on the trending list | 5 minutes | Analyst, public fallback |
 
@@ -55,7 +55,9 @@ A funding link is an observed signed transfer. It is not an identity, common con
 
 The scanner reads the mint account and, when the slots match, the largest token accounts. A bounded index of finalized transactions supplies mint creation, opening buys, and later sales or balance decreases, each tied to a signature. Sampled amounts use integer token balances.
 
-LP status is read from the pool account, the LP mint supply, and the pool vaults. "Burned" means the LP supply is fully at the incinerator while the vaults still hold tokens. Anything short of that stays not verified.
+LP percentages use the pool's internal supply (PumpSwap and Raydium CPMM `lp_supply`, Raydium AMM v4 `lp_amount`). A direct burn reduces the SPL mint supply while the pool still counts those shares. The gap also includes protocol minimums. The burned or reserved bucket adds any outstanding shares held by the incinerator to that gap. Known lockers and wallet owners are counted separately. A wallet share measures a claim on the selected pool, with no guarantee of a particular payout.
+
+The final `getMultipleAccounts` read takes the pool, LP mint, both vaults, any required global settings, holder accounts and authorities at one finalized slot. The largest-account list is only used to discover addresses. If the top 20 accounts do not reconcile to the full issued supply or custody is unclear, the wallet percentage stays unverified. A live pool with zero issued shares or all issued shares held by the incinerator is classified as burned.
 
 ## What's new
 
@@ -88,6 +90,7 @@ CoinGecko data is a core, labeled source for discovery, market context, and list
 | 2026-12-09 | Wallet health and evidence receipts stay aligned in `llms.txt` (`#121`). |
 | 2026-12-11 | The verified admin wallet opens the alpha Pro workspace (`#124`, `#126`). Indexer visibility, evidence comparison, and wallet recovery (`#127`). Public releases no longer ship source archives (`#128`). CoinGecko API, GeckoTerminal, and DEX Screener credits are links, and a stale mint URL is cleared (`#129`). |
 | 2026-12-12 | CoinGecko Pro serves pool reads before the public GeckoTerminal and DEX Screener backups. Liquidity timestamps are separate, and the stale example is gone (`#136`, `#138`). Live check, receipt, and methodology fixes (`#140`). Grey wallet holdings, and outlier pool prices are rejected (`#142`). The CoinGecko Analyst daily cap is 20,000 calls, with an `analystBudget` health check and 429 handling, so a spent budget cannot hide a CoinGecko Pro outage (`#146`, `#149`). Home, verdict, and scanner are one full-width terminal screen (`#144`, `#148`). Public "Connect wallet" buttons open the Wallet Standard picker, and it stays open across a stale close (`#151`, `#153`). The verdict and liquidity reading now match across `/?mint=`, `/t/`, and `/receipt/`. `/api/token-search` returns Solana results only. A fresh clone builds without a hosting file. The Pro `/wallet` page shows the right plan copy (`#156`). |
+| 2026-12-12 | False "Not checked" tiles fixed, and a live creator balance is scored instead (`#158`, `#160`). Scanner columns aligned, early 24h volume kept, and a false wallet "Not checked" dropped (`#162`). One-click share receipt cards for token and wallet verdicts (`#164`). LP shares calculated from pool redemption supply on PumpSwap and Raydium (`#167`). Token page layout redesigned (`#165`). Price chart stretched to full height on desktop, with six timeframes: 1m, 15m, 1hr, 4hr, 24hr, and w (`#169`). Sign in with any Solana wallet while keeping X linked (`#170`, `#175`). Solana wallet actions reviewed before signing, and checkout submissions verified (`#171`). Released as `b44152c6` (`#176`). |
 
 From Dec 6 through Dec 12, sign-in is X or a Solana wallet, the two can be linked, and checkout is USDC or SOL. The Scanner is part of Pro. Starter is the included plan. Terms and Privacy are published. CoinGecko API credits link to the CoinGecko API page.
 

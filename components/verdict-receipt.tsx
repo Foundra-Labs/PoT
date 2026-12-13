@@ -1,4 +1,5 @@
 import { Icon, type IconName } from './ui/pot';
+import { DATA_VIA_COINGECKO_GT, POWERED_BY_COINGECKO } from '@/lib/proof/token-info.mjs';
 import { checkSummary, evidenceView } from '@/lib/proof/verdict-receipt.mjs';
 import ReceiptMint from './receipt-mint';
 import { ShareCardLink } from './share-card-modal';
@@ -83,11 +84,12 @@ export default function VerdictReceipt({ model, snapshot, saveId }: { model: Ver
     })}</ul> : null}
     {model.figures.length ? <dl className="pot-stats" style={{ ['--n' as string]: String(model.figures.length) }}>{model.figures.map(row => <div key={row.label} className="pot-stat"><span>{row.label}</span><b className="num">{row.value}</b>{row.asOf ? <small className="pot-cell__note">{row.asOf}</small> : null}{row.evidence && (row.label === 'Holders' || row.label === 'Liquidity') ? <FigureEvidence evidence={row.evidence} /> : null}</div>)}</dl> : null}
     <p className="pot-credit">Not investment advice.{(model.credits || []).map(credit => <a key={credit.href} href={credit.href} target="_blank" rel="noopener noreferrer">{' '}{credit.label}</a>)}{' '}Chain facts: Solana RPC.</p>
+    {(model.credits || []).some(credit => /CoinGecko|GeckoTerminal/i.test(credit.label)) ? <p className="pot-cg-cite"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">{POWERED_BY_COINGECKO}</a>{(model.credits || []).some(credit => /GeckoTerminal/i.test(credit.label)) ? <> · <a href="https://www.geckoterminal.com" target="_blank" rel="noopener noreferrer">{DATA_VIA_COINGECKO_GT}</a></> : null}</p> : null}
     <p className="pot-links">
       {model.mint ? <a className="pot-btn pot-btn--brand" href={'/t/' + model.mint}>Open the full check</a> : null}
       {snapshot ? <a className="pot-link" href={model.sharePath}>Latest receipt</a> : null}
       {snapshot ? <a className="pot-link" href={model.sharePath + '/compare?before=' + snapshot}>Compare dated receipts</a> : null}
-      {model.mint ? <ShareCardLink mint={model.mint} snapshot={snapshot} tokenName={model.name || model.symbol || ''} label={model.label} credits={model.credits}>Share card</ShareCardLink> : null}
+      {model.mint ? <ShareCardLink mint={model.mint} snapshot={snapshot} tokenName={model.name || model.symbol || ''} label={model.label} credits={model.credits}>Share receipt</ShareCardLink> : null}
     </p>
     {saveId ? <form action={'/api/verdict-receipt?mint=' + model.mint + '&snapshot=' + saveId} method="post">
       <button className="pot-btn" type="submit">Save dated receipt</button>

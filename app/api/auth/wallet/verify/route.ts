@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { revokeSession, sessionCookie } from '@/lib/proof/access';
+import { revokeSession, session, sessionCookie } from '@/lib/proof/access';
 import { accountForWallet, consumeLinkToken, linkAccountWallet, retargetSession } from '@/lib/proof/accounts';
 import { enforceAuthRate, readJsonBody } from '@/lib/proof/request-security.mjs';
 import { getStore } from '@/lib/proof/runtime';
@@ -28,15 +28,32 @@ export async function POST(request: Request) {
       signedMessage: body.signedMessage, purpose: body.purpose, origin,
     });
     const link = typeof body.link === 'string' ? body.link : '';
+    const current = await session(request);
     let accountId = '';
-    if (link || proof.purpose === 'link') {
-      if (!link || proof.purpose !== 'link' || proof.linkHash !== await sha256(link)) return fail({ code: 'token' });
+    let keepSession = false;
+    if (link) {
+      if (proof.purpose !== 'link' || proof.linkHash !== await sha256(link)) return fail({ code: 'token' });
       accountId = await consumeLinkToken(store, link, typeof proof.accountId === 'string' ? proof.accountId : '');
       const linked = await linkAccountWallet(accountId, proof.address);
-      if (linked.id !== accountId) await retargetSession(accountId, linked.id);
+      if (linked.id !== accountId) await retargetSession(accountId, linked.id, request);
       accountId = linked.id;
+      keepSession = current?.kind === 'x' && (current.accountId === accountId || current.accountId === proof.accountId);
+    } else if (proof.purpose === 'link') {
+      if (!current?.accountId || proof.accountId !== current.accountId) return fail({ code: 'token' });
+      const linked = await linkAccountWallet(current.accountId, proof.address);
+      if (linked.id !== current.accountId) await retargetSession(current.accountId, linked.id, request);
+      accountId = linked.id;
+      keepSession = true;
+    } else if (proof.purpose === 'signin' && current?.accountId) {
+      return Response.json({
+        error: 'link_required',
+        message: 'Confirm linking this wallet to the signed-in account before it can be added.',
+      }, { status: 409, headers });
     } else if (proof.purpose !== 'signin') return fail({ code: 'purpose' });
     else accountId = (await accountForWallet(proof.address)).id;
+    if (keepSession) {
+      return Response.json({ ok: true, address: proof.address, linked: true }, { headers });
+    }
     const token = newSessionToken();
     const verifiedAt = Date.now();
     const signIn = {

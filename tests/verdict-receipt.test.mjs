@@ -9,7 +9,7 @@ import { toneCounts, toneLabel } from '../lib/proof/readout.mjs';
 import { plainReading, readingFacts } from '../lib/proof/scanner-summary.mjs';
 import { mintShareLines } from '../lib/proof/share-card.mjs';
 import { alignVerdict, failedReadCount, safetyCells } from '../lib/proof/token-page.mjs';
-import { buildVerdictReceipt, checkSummary, loadStoredReceipt, presentStoredReceipt, readVerdictSnapshot, receiptFigures, saveVerdictSnapshot, shareCardCacheKey, verdictCacheKey, verdictSnapshotId } from '../lib/proof/verdict-receipt.mjs';
+import { buildVerdictReceipt, checkSummary, loadStoredReceipt, presentStoredReceipt, readVerdictSnapshot, receiptFigures, receiptMetadataTitle, saveVerdictSnapshot, shareCardCacheKey, verdictCacheKey, verdictSnapshotId } from '../lib/proof/verdict-receipt.mjs';
 import { canonicalJson, sha256 } from '../lib/proof/store.mjs';
 import { storedFactsKey, storedLpKey } from '../lib/proof/explain-packet.mjs';
 import { tokenInfoKey } from '../lib/proof/token-info.mjs';
@@ -135,7 +135,7 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
   assert.match(page, /reason\.label/);
   assert.match(page, /checkSummary/);
   assert.match(readFileSync(new URL('../lib/proof/verdict-og.mjs', import.meta.url), 'utf8'), /checkSummary/);
-  assert.equal(page.includes('Share card'), true);
+  assert.equal(page.includes('Share receipt'), true);
   assert.equal(page.includes('pot-btn--brand'), true);
   assert.equal(page.includes('Card image'), false);
   const thirdParty = buildVerdictReceipt({
@@ -181,16 +181,15 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
       vaultApi: 'pool ' + mint + ' vaults https://solscan.io/account/' + mint,
     },
   });
-  assert.equal(breadth.breadth, '6 checks · 4 clean · 2 info');
+  assert.equal(breadth.breadth, '5 checks · 4 clean · 1 info');
   assert.equal(breadth.breadth, checkSummary(breadth.checks));
-  assert.equal(breadth.checks.length, 6);
+  assert.equal(breadth.checks.length, 5);
   const top = breadth.checks.find(row => row.id === 'top10');
   assert.equal(top.label, 'Clean');
   assert.equal(top.tone, 'safe');
   assert.equal(top.source, 'getTokenLargestAccounts');
   assert.equal(top.asOf, 'finalized slot 4');
-  assert.equal(breadth.checks.find(row => row.id === 'holders').label, 'Info');
-  assert.equal(breadth.checks.find(row => row.id === 'holders').asOf, '2026-12-03T19:49:00.000Z');
+  assert.equal(breadth.checks.some(row => row.id === 'holders'), false);
   assert.equal(breadth.checks.find(row => row.id === 'lp').label, 'Info');
   assert.equal(breadth.checks.some(row => row.thirdParty), false);
   assertPillsMatch(breadth);
@@ -220,16 +219,16 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
     lp: { status: 'not-verified', reason: 'Liquidity positions are NFTs; not checked', href },
     info: holderInfo,
   });
-  assert.equal(mixed.breadth, '7 checks · 4 clean · 3 info');
+  assert.equal(mixed.breadth, '6 checks · 4 clean · 2 info');
   assertPillsMatch(mixed);
   const rugRow = mixed.checks.find(row => row.thirdParty);
   assert.equal(rugRow.label, 'Info');
   assert.equal(rugRow.tone, 'idle');
   assert.equal(mixed.checks.some(row => row.thirdParty && (row.tone === 'safe' || row.label === 'Clean')), false);
   const cleanTree = JSON.stringify(verdictCardElement(breadth, proofMarkDataUrl));
-  assert.match(cleanTree, /6 checks/);
+  assert.match(cleanTree, /5 checks/);
   assert.match(cleanTree, /4 clean/);
-  assert.match(cleanTree, /2 info/);
+  assert.match(cleanTree, /1 info/);
   assert.equal(cleanTree.includes(breadth.breadth), true);
   assert.equal(breadth.breadth.includes('('), false);
   assert.equal(breadth.headline, 'No major flags found in checked evidence');
@@ -256,7 +255,7 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
     lp: { status: 'withdrawable', href, reason: 'LP is withdrawable.' },
   });
   const flaggedTree = JSON.stringify(verdictCardElement(flagged, proofMarkDataUrl));
-  assert.equal(flagged.breadth, '7 checks · 3 concerns · 1 clean · 1 info · 2 not read');
+  assert.equal(flagged.breadth, '6 checks · 3 concerns · 1 clean · 1 info · 1 not read');
   assert.equal(flaggedTree.includes(flagged.breadth), true);
   assert.equal(flagged.breadth.includes('('), false);
   assert.match(flaggedTree, /concern/);
@@ -729,4 +728,33 @@ test('a #51 sealed Clean snapshot still verifies and renders unchanged', async (
   assert.match(rendered, /Clean/);
   assert.equal(rendered.includes('NO MAJOR FLAGS'), false);
   assert.equal(await readVerdictSnapshot(store, mint, 'ab'.repeat(32)), null);
+});
+
+test('receipt open graph title uses Some concerns when a 64.71 percent share exists', () => {
+  const jup = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const account = 'https://solscan.io/account/' + jup;
+  const info = {
+    kind: 'info', name: 'Jupiter', symbol: 'JUP',
+    endpoint: '/onchain/networks/solana/tokens/' + jup + '/info',
+    holders: { count: 800000, top10: 64.71, lastUpdated: '2026-12-13T04:00:00.000Z' },
+    attribution: 'Data by CoinGecko API',
+  };
+  const unreadLp = buildVerdictReceipt({
+    mint: jup,
+    facts: [{ title: 'No mint or freeze authority is set', alert: false, href: account, source: 'Solana mint account', slot: 9 }],
+    info,
+  });
+  assert.equal(unreadLp.label, 'Some concerns');
+  assert.equal(unreadLp.figure, '64.71');
+  const title = receiptMetadataTitle(unreadLp);
+  assert.equal(title, 'JUP · Some concerns | Proof of Touch');
+  assert.equal(title.includes('Not checked'), false);
+  const stale = receiptMetadataTitle({ symbol: 'JUP', label: 'Not checked', headline: 'Some concerns' });
+  assert.equal(stale, 'JUP · Some concerns | Proof of Touch');
+  assert.equal(stale.includes('Not checked'), false);
+  const idle = receiptMetadataTitle({ symbol: 'JUP', label: 'Not checked', headline: 'Not enough evidence' });
+  assert.equal(idle, 'JUP · Not checked | Proof of Touch');
+  const page = readFileSync(new URL('../app/receipt/[mint]/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /receiptMetadataTitle\(model\)/);
+  assert.doesNotMatch(page, /model\.label \+ ' \| Proof of Touch'/);
 });

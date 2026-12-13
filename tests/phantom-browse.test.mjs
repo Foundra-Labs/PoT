@@ -55,3 +55,13 @@ test('staging Phantom handoff cannot turn a saved credits checkout into producti
   assert.equal(decodeURIComponent(new URL(current[2].href).pathname.slice('/ul/v1/browse/'.length)), current[0].address);
   assert.equal(staging, 'https://staging.example.invalid');
 });
+
+test('wallet handoffs stay on the selected public page without checkout or account query data', () => {
+  for (const path of ['/wallet', '/account', '/pricing', '/scanner']) {
+    const page = 'https://proofoftouch.com' + path;
+    for (const link of walletBrowserLinks(page + '?order=abc&link=def#history')) {
+      assert.equal(link.address, page);
+    }
+  }
+  assert.equal(walletBrowserLinks('https://proofoftouch.com/api/example?token=abc')[0].address, 'https://proofoftouch.com/');
+});

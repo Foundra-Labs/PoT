@@ -28,6 +28,7 @@ async function walletView() {
   const wallet = compile(readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8'))
     .replace(/from (['"])\.\/ui\/pot\1/g, (_, quote) => `from ${quote}${potUrl}${quote}`)
     .replace(/from (['"])\.\/wallet-picker\1/g, (_, quote) => `from ${quote}${pickerUrl}${quote}`)
+    .replace(/from (['"])\.\/share-card-modal\1/g, (_, quote) => `from ${quote}${new URL('./share-card-link-stub.mjs', import.meta.url).href}${quote}`)
     .replace(/import look from ['"][^'"]+\.module\.css['"];\s*import styles from ['"][^'"]+\.module\.css['"];/, 'const styles = new Proxy({}, { get: (_, key) => String(key) }); const look = styles;');
   return import('data:text/javascript;base64,' + Buffer.from(wallet).toString('base64'));
 }

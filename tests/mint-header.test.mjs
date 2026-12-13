@@ -16,7 +16,9 @@ const chain = {
 test('header hides missing fields and keeps https websites and clean handles', () => {
   const hidden = mintHeader({ mint, chain: { program: 'spl', decimals: null, supply: null, mintAuthority: null, freezeAuthority: null }, info: { kind: 'info', name: 'Jupiter', gtVerified: false, socials: [{ label: 'X', url: 'https://x.com/nope' }], website: 'http://example.com' }, now });
   assert.equal(hidden.facts.some(fact => fact.id === 'supply' || fact.id === 'decimals'), false);
-  assert.equal(hidden.links.length, 0);
+  assert.equal(hidden.links.some(link => link.kind === 'website'), false);
+  assert.equal(hidden.links.find(link => link.kind === 'x')?.href, 'https://x.com/nope');
+  assert.equal(hidden.links.find(link => link.kind === 'x')?.declared, true);
   assert.equal(hidden.imageUrl, null);
   assert.equal(JSON.stringify(hidden).includes('N/A'), false);
   assert.equal(httpsWebsite('http://example.com'), null);
@@ -155,7 +157,7 @@ test('red pill count matches the reading concern count and the share card', () =
   assert.equal(readoutTone(cells.find(cell => cell.id === 'top10')), 'red');
   assert.equal(cells.find(cell => cell.id === 'top10').onChain, true);
   assert.equal(readoutTone(cells.find(cell => cell.id === 'largest')), 'red');
-  assert.equal(readoutTone(cells.find(cell => cell.id === 'holders')), 'grey');
+  assert.equal(cells.some(cell => cell.id === 'holders'), false);
   assert.equal(cells.filter(cell => cell.id === 'token2022').length, 1);
   assert.equal(readoutTone(cells.find(cell => cell.id === 'token2022')), 'red');
   assert.match(cells.find(cell => cell.id === 'token2022').value, /transfer hook/i);

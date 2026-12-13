@@ -1,11 +1,58 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { chartAxisLabel, chartUnavailableLine, fetchMarketDepth, parseDepthPools, parseOhlcv, parseTrades, priceChangeClass, sellSummary, trendingFlag } from '../lib/proof/market-depth.mjs';
+import { DEPTH_WINDOWS, chartAxisLabel, chartUnavailableLine, fetchMarketDepth, parseDepthPools, parseOhlcv, parseTrades, priceChangeClass, sellSummary, trendingFlag } from '../lib/proof/market-depth.mjs';
 import { candleChart, lineChart } from '../lib/proof/feed-chart.mjs';
 import { mentionSummary } from '../lib/proof/mint-x-mentions.mjs';
 
 const now = 1796274000;
+
+test('the six chart timeframes use live GeckoTerminal candle intervals', async () => {
+  assert.deepEqual(Object.keys(DEPTH_WINDOWS), ['1m', '15m', '1hr', '4hr', '24hr', 'w']);
+  assert.deepEqual(Object.fromEntries(Object.entries(DEPTH_WINDOWS).map(([key, spec]) => [key, spec.unit + '/' + spec.aggregate])), {
+    '1m': 'minute/1',
+    '15m': 'minute/15',
+    '1hr': 'hour/1',
+    '4hr': 'hour/4',
+    '24hr': 'day/1',
+    'w': 'day/1',
+  });
+  const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const base = 'C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg';
+  for (const key of Object.keys(DEPTH_WINDOWS)) {
+    const spec = DEPTH_WINDOWS[key];
+    const urls = [];
+    const depth = await fetchMarketDepth(mint, undefined, key, {}, async url => {
+      urls.push(String(url));
+      if (String(url).includes('/ohlcv/')) {
+        return json({ data: { attributes: { ohlcv_list: [[1796274000 - 60, 1, 1.2, 0.9, 1.1, 4]] } } });
+      }
+      if (String(url).includes('/trades')) return json({ data: [] });
+      if (String(url).includes('/trending_pools')) return json({ data: [] });
+      return json({ data: [poolRow(base, mint, 'base', 100, 1)] });
+    }, 1796274000 * 1000);
+    const ohlcv = urls.find(url => url.includes('/ohlcv/'));
+    assert.ok(ohlcv, key);
+    assert.match(ohlcv, new RegExp('/ohlcv/' + spec.unit));
+    assert.match(ohlcv, new RegExp('aggregate=' + spec.aggregate));
+    assert.match(ohlcv, new RegExp('limit=' + spec.limit));
+    assert.equal(Array.isArray(depth.candles) && depth.candles.length > 0, true, key);
+  }
+  const drawn = candleChart([{ time: 1, open: 1, high: 1.2, low: 0.9, close: 1.1, volume: 3 }], 640, 160);
+  assert.equal(drawn.areaBase, 114);
+  const css = readFileSync(new URL('../app/evidence.css', import.meta.url), 'utf8');
+  assert.match(css, /\.pot-fold--spot\{[^}]*align-items:stretch/);
+  assert.match(css, /\.pot-fold--spot \.pot-chartcard\{flex:1 1 0;min-height:0;height:100%/);
+  assert.match(css, /\.pot-fold--spot \.pot-chart__svg\{flex:1;min-height:160px;height:100%\}/);
+  assert.match(css, /\.pot-chart > svg\.pot-chart__svg\{[^}]*height:160px/);
+  assert.match(css, /\.pot-fold--spot \.pot-chart > svg\.pot-chart__svg\{[^}]*height:100%/);
+  assert.equal(readFileSync(new URL('../components/mint-quick-check.module.css', import.meta.url), 'utf8').includes('.chartWrap svg{width:100%;height:auto'), false);
+  assert.match(readFileSync(new URL('../components/market-depth.tsx', import.meta.url), 'utf8'), /pot-chart__tip/);
+  assert.match(readFileSync(new URL('../lib/proof/market-depth.mjs', import.meta.url), 'utf8'), /Object\.hasOwn\(DEPTH_WINDOWS, windowKey\)/);
+  const view = readFileSync(new URL('../components/market-depth.tsx', import.meta.url), 'utf8');
+  assert.match(view, /\['1m', '15m', '1hr', '4hr', '24hr', 'w'\]/);
+  assert.match(view, /useState<\(typeof windows\)\[number\]>\('24hr'\)/);
+});
 
 test('ohlcv keeps recorded candles and does not fill a gap', () => {
   const body = { data: { attributes: { ohlcv_list: [
@@ -34,10 +81,12 @@ test('ohlcv keeps recorded candles and does not fill a gap', () => {
 });
 
 test('axis labels keep the date on long windows and trades sort newest first', () => {
-  assert.equal(chartAxisLabel('12-03 05:00 UTC', '1h'), '05:00');
-  assert.equal(chartAxisLabel('12-03 05:00 UTC', '24h'), '05:00');
-  assert.equal(chartAxisLabel('12-03 05:00 UTC', '7d'), '12-03 05:00');
-  assert.equal(chartAxisLabel('12-03 05:00 UTC', '30d'), '12-03 05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', '1m'), '05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', '15m'), '05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', '1hr'), '05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', '4hr'), '12-03 05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', '24hr'), '12-03 05:00');
+  assert.equal(chartAxisLabel('12-03 05:00 UTC', 'w'), '12-03 05:00');
   const older = '1'.repeat(64);
   const newer = '2'.repeat(64);
   const trades = parseTrades({ data: [
@@ -84,7 +133,7 @@ test('depth prefers a base pool, prices the mint, and credits the host that answ
   assert.equal(trades.length, 1);
   assert.equal(trades[0].kind, 'sell');
   const urls = [];
-  const depth = await fetchMarketDepth(mint, foreign, '1h', { pro: 'analyst-key' }, async url => {
+  const depth = await fetchMarketDepth(mint, foreign, '1hr', { pro: 'analyst-key' }, async url => {
     urls.push(String(url));
     if (String(url).includes('/pools/') && String(url).includes('/ohlcv/')) {
       return json({ data: { attributes: { ohlcv_list: [[1796270400, 1, 1.1, 0.9, 1, 2]] } } });
@@ -102,7 +151,7 @@ test('depth prefers a base pool, prices the mint, and credits the host that answ
   assert.equal(depth.ohlcvAttribution, 'Data by CoinGecko API');
   assert.equal(depth.ohlcvSourceUrl, 'https://www.coingecko.com/en/api');
   const blocked = [];
-  const fallback = await fetchMarketDepth(mint, undefined, '1h', { pro: 'analyst-key' }, async url => {
+  const fallback = await fetchMarketDepth(mint, undefined, '1hr', { pro: 'analyst-key' }, async url => {
     if (String(url).includes('pro-api')) {
       blocked.push(String(url));
       return new Response(JSON.stringify({ status: { error_message: 'SECRET_UPSTREAM' } }), { status: 429 });
@@ -117,7 +166,7 @@ test('depth prefers a base pool, prices the mint, and credits the host that answ
   assert.equal(JSON.stringify(fallback.blocked).includes('SECRET_UPSTREAM'), false);
   assert.equal(fallback.blocked.every(row => !('message' in row)), true);
   assert.equal(blocked.length, 1);
-  const empty = await fetchMarketDepth(mint, undefined, '24h', {}, async url => {
+  const empty = await fetchMarketDepth(mint, undefined, '24hr', {}, async url => {
     if (String(url).includes('/ohlcv/')) return json({ data: { attributes: { ohlcv_list: [] } } });
     if (String(url).includes('/trades')) return json({ data: [] });
     if (String(url).includes('/trending_pools')) return json({ data: [] });

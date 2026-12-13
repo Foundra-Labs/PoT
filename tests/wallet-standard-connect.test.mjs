@@ -125,7 +125,8 @@ test('pay calls signAndSendTransaction before the returned promise yields', asyn
   const provider = walletProviders(scope)[0].provider;
   assert.equal(provider.publicKey, payer);
   const pending = storage();
-  const promise = approveScanPayment({ order, blockhash, provider, storage: pending, stillCurrent: () => true });
+  const simulated = buildScanPayment(order, blockhash).serialize({ requireAllSignatures: false, verifySignatures: false }).toString('base64');
+  const promise = approveScanPayment({ order, blockhash, simulated, provider, storage: pending, stillCurrent: () => true });
   events.push('returned');
   assert.deepEqual(events, ['wallet', 'returned']);
   assert.equal(walletPaymentApproving(), true);

@@ -1,3 +1,4 @@
+import { lpRead, lpToken, poolAccounts } from './fixtures/lp-read.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decode58 } from '../lib/proof/core.mjs';
@@ -194,12 +195,22 @@ test('small and graduated allowlisted pools set the headline, and a fake quote d
   assert.equal(shown.marketCapUsd, null);
 });
 
-test('LP status is burned only with supply evidence, otherwise not verified or source unavailable', async () => {
+const usdcMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const v4Owner = '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8';
+function v4Pool(reserve) {
   const bytes = new Uint8Array(752);
+  bytes[0] = 6;
   bytes.set(decode58(mint), 464);
   bytes.set(decode58(pool), 336);
   bytes.set(decode58(pool2), 368);
-  new DataView(bytes.buffer).setBigUint64(720, 25n, true);
+  bytes.set(decode58(other), 400);
+  bytes.set(decode58(usdcMint), 432);
+  new DataView(bytes.buffer).setBigUint64(720, reserve, true);
+  return bytes;
+}
+
+test('LP status is burned only with supply evidence, otherwise not verified or source unavailable', async () => {
+  const bytes = v4Pool(25n);
   assert.equal(lpMintFromPool('675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8', bytes), mint);
   assert.equal(lpMintFromPool('11111111111111111111111111111111', bytes), null);
   const live = { lpReserve: 25n, baseVault: 4n, quoteVault: 9n, href: 'https://solscan.io/account/' + pool };
@@ -223,39 +234,22 @@ test('LP status is burned only with supply evidence, otherwise not verified or s
 });
 
 test('readPoolLp follows raydium fields through vault reads, mixed balances, and a failed vault', async () => {
-  const owner = '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8';
-  const poolBytes = (reserve, base = pool, quote = pool2) => {
-    const bytes = new Uint8Array(752);
-    bytes.set(decode58(base), 336);
-    bytes.set(decode58(quote), 368);
-    bytes.set(decode58(mint), 464);
-    new DataView(bytes.buffer).setBigUint64(720, reserve, true);
-    return bytes;
-  };
-  const account = (bytes, slot = 9) => ({
-    context: { slot },
-    value: { owner, data: [Buffer.from(bytes).toString('base64'), 'base64'] },
-  });
-  const vault = amount => ({ data: { parsed: { info: { tokenAmount: { amount } } } } });
-  const mintAccount = supply => ({ context: { slot: 9 }, value: { data: { parsed: { type: 'mint', info: { supply } } } } });
-  const fields = raydiumLpFields(owner, poolBytes(0n));
+  const fields = raydiumLpFields(v4Owner, v4Pool(0n));
   assert.equal(fields.lpMint, mint);
   assert.equal(fields.baseVault, pool);
   assert.equal(fields.quoteVault, pool2);
   assert.equal(fields.lpReserve, 0n);
-  const read = (bytes, balances) => async (method, params) => {
-    if (method === 'getAccountInfo' && params[0] === pool) return account(bytes);
-    if (method === 'getAccountInfo') return mintAccount('0');
-    if (method === 'getMultipleAccounts') return { value: balances };
-    throw new Error(method);
+  const read = (reserve, base, quote) => {
+    const state = { pool: usdcMint, owner: v4Owner, data: Buffer.from(v4Pool(reserve)).toString('base64') };
+    return readPoolLp(state.pool, lpRead(state.pool, poolAccounts(state, fields, '0', base, quote), 9));
   };
-  const withdrawn = await readPoolLp(pool, read(poolBytes(0n), [vault('0'), vault('0')]));
+  const withdrawn = await read(0n, '0', '0');
   assert.equal(withdrawn.status, 'withdrawn');
   assert.match(withdrawn.reason, /Liquidity withdrawn/);
-  const mixed = await readPoolLp(pool, read(poolBytes(8n), [vault('0'), vault('4')]));
+  const mixed = await read(8n, '0', '4');
   assert.equal(mixed.status, 'not-verified');
   assert.match(mixed.reason, /do not agree/);
-  const failed = await readPoolLp(pool, read(poolBytes(8n), [null, vault('4')]));
+  const failed = await read(8n, null, '4');
   assert.equal(failed.unavailable, 'source unavailable');
   assert.match(failed.reason, /vault balance/);
 });
@@ -289,22 +283,14 @@ test('PumpSwap, Raydium CPMM, and CLMM pools decode from recorded accounts', asy
   const flipped = Buffer.from(santaBytes);
   flipped[0] ^= 0xff;
   assert.equal(decodeExtendedPool(santa.owner, [flipped.toString('base64'), 'base64']), null);
-  const vaults = (base, quote) => ({ value: [
-    { data: { parsed: { info: { tokenAmount: { amount: base } } } } },
-    { data: { parsed: { info: { tokenAmount: { amount: quote } } } } },
-  ] });
-  const readSanta = balances => readPoolLp(santa.pool, async (method, params) => {
-    if (method === 'getAccountInfo' && params[0] === santa.pool) return { context: { slot: santa.slot }, value: { owner: santa.owner, data: [santa.data, 'base64'] } };
-    if (method === 'getAccountInfo') return { context: { slot: santa.lpMintSlot }, value: { data: { parsed: { type: 'mint', info: { supply: santa.lpMintSupply } } } } };
-    if (method === 'getMultipleAccounts' && params[0][0] === santaPool.baseVault) return vaults(...balances);
-    throw new Error(method);
-  });
+  const readSanta = balances => readPoolLp(santa.pool, lpRead(santa.pool,
+    poolAccounts(santa, santaPool, santa.lpMintSupply, ...balances), santa.lpMintSlot));
   const burned = await readSanta(['5', '5']);
   assert.equal(burned.status, 'burned');
   assert.match(burned.reason, /both vaults still hold tokens/);
   assert.equal(burned.slot, santa.lpMintSlot);
   const drained = await readSanta(['0', '0']);
-  assert.equal(drained.status, 'withdrawn');
+  assert.equal(drained.status, 'not-verified'); // The recorded pool still reports LP shares.
   const mixed = await readSanta(['5', '0']);
   assert.equal(mixed.status, 'not-verified');
   const cpmm = load('lp-cpmm-pool.json');
@@ -316,18 +302,13 @@ test('PumpSwap, Raydium CPMM, and CLMM pools decode from recorded accounts', asy
   const cpmmFlipped = Buffer.from(cpmmBytes);
   cpmmFlipped[0] ^= 0xff;
   assert.equal(decodeExtendedPool(cpmm.owner, [cpmmFlipped.toString('base64'), 'base64']), null);
-  const held = await readPoolLp(cpmm.pool, async (method, params) => {
-    if (method === 'getAccountInfo' && params[0] === cpmm.pool) return { context: { slot: cpmm.slot }, value: { owner: cpmm.owner, data: [cpmm.data, 'base64'] } };
-    if (method === 'getAccountInfo') return { context: { slot: cpmm.slot }, value: { data: { parsed: { type: 'mint', info: { supply: '5' } } } } };
-    if (method === 'getTokenLargestAccounts') return { value: [{ address: pool, amount: '5' }] };
-    if (method === 'getMultipleAccounts' && params[0][0] === cpmmPool.baseVault) return { value: [
-      { data: { parsed: { info: { tokenAmount: { amount: '4' } } } } },
-      { data: { parsed: { info: { tokenAmount: { amount: '4' } } } } },
-    ] };
-    if (method === 'getMultipleAccounts' && params[0][0] === pool) return { value: [{ data: { parsed: { info: { owner: wallet } } } }] };
-    if (method === 'getMultipleAccounts') return { value: [{ owner: '11111111111111111111111111111111' }] };
-    throw new Error(method);
-  });
+  assert.equal(cpmmPool.lpReserve, 68508341582n);
+  const accounts = poolAccounts(cpmm, cpmmPool, '17127085395', '400000000', '400000000');
+  accounts[pool] = lpToken(cpmm.lpMint, '17127085395', wallet);
+  accounts[wallet] = { owner: '11111111111111111111111111111111' };
+  const held = await readPoolLp(cpmm.pool, lpRead(cpmm.pool, accounts, cpmm.slot, [pool]));
+  assert.equal(held.ladder.wallets, '25');
+  assert.equal(held.ladder.burned, '75');
   assert.equal(held.status, 'withdrawable');
   assert.match(held.reason, new RegExp(wallet));
   assert.match(held.href, /^https:\/\/solscan\.io\/account\//);
@@ -338,7 +319,7 @@ test('PumpSwap, Raydium CPMM, and CLMM pools decode from recorded accounts', asy
   const blank = await readPoolLp(pool, async () => ({ context: { slot: 3 }, value: { owner: other, data: [Buffer.from('not-a-pool').toString('base64'), 'base64'] } }));
   assert.match(blank.reason, /not decoded for an LP mint/);
   const system = '11111111111111111111111111111111';
-  const balances = { base: 4n, quote: 4n };
+  const balances = { base: 4n, quote: 4n, lpReserve: 5n, withdrawalsEnabled: true };
   assert.equal(classifyFungibleHolders(mint, 5n, [{ owner: other, amount: 5n, address: pool, accountOwner: system }], 9, balances).status, 'withdrawable');
   const systemHeld = classifyFungibleHolders(mint, 5n, [{ owner: system, amount: 5n, address: system, accountOwner: system }], 9, balances);
   assert.equal(systemHeld.href, 'https://solscan.io/account/' + mint);

@@ -29,6 +29,17 @@ function verdict(lp) {
   return { reading, aligned, receipt };
 }
 
+test('the LP wallet share cites both accounts and keeps the same percentage on the receipt', () => {
+  const poolHref = 'https://solscan.io/account/' + cpmm.pool;
+  const reason = 'One wallet holds 29.03% of this pool’s LP shares.';
+  const { reading, receipt } = verdict({ status: 'withdrawable', href, poolHref, reason,
+    ladder: { walletCount: 1, burned: '70.97', locked: '0', wallets: '29.03', largest: '29.03' } });
+  assert.deepEqual(reading.reasons.find(row => row.title === reason).links, [href, poolHref]);
+  assert.equal(reading.heroFigure.value, '29.03');
+  assert.equal(receipt.figure, reading.heroFigure.value);
+  assert.equal(receipt.checks.find(row => row.id === 'lp').title, reason);
+});
+
 test('a trending pool pin cannot change the pool, LP, or verdict shared by home, /t/, and the receipt', async () => {
   const body = { data: [gecko(cpmm.pool, '1200'), gecko(clmm.pool, '900000')] };
   const pinned = selectMintMarket(body, mint, 'GeckoTerminal', cpmm.pool);
@@ -56,7 +67,9 @@ test('a trending pool pin cannot change the pool, LP, or verdict shared by home,
   };
   const pinnedVerdict = verdict(withdrawable);
   assert.equal(pinnedVerdict.aligned.headline, 'High concern');
-  assert.match(pinnedVerdict.reading.reasons.map(row => row.title).join('\n'), /100% of the LP can be withdrawn by wallets/);
+  assert.equal(pinnedVerdict.reading.heroFigure.title, withdrawable.reason);
+  assert.equal(pinnedVerdict.reading.heroFigure.value, null);
+  assert.equal(pinnedVerdict.receipt.figure, null);
   assert.equal(pinnedVerdict.receipt.headline, pinnedVerdict.aligned.headline);
   const home = readFileSync(new URL('../components/mint-quick-check.tsx', import.meta.url), 'utf8');
   assert.equal(home.includes('pool={selected?.pool}'), false);

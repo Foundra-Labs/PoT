@@ -3,8 +3,12 @@
 import { useEffect } from 'react';
 import { confirmedDetail, QUOTE_HOLD } from '@/lib/proof/pricing-page.mjs';
 import { buildPricingTransaction } from '@/lib/proof/pricing-payment.mjs';
-import { lamportsForUsd, quoteStillOpen } from '@/lib/proof/pricing.mjs';
+import { lamportsForUsd, pricingPayUrl, quoteStillOpen } from '@/lib/proof/pricing.mjs';
 import { isSignature } from '@/lib/proof/scan-payment.mjs';
+import { reviewSolanaPay, reviewWalletTransaction } from './wallet-review';
+import { openWalletPicker, readWalletPublic, walletHealthProvider } from '@/lib/proof/wallet-connect.mjs';
+import { approveWalletTransaction } from '@/lib/proof/wallet-transaction.mjs';
+import { readWalletSessionRevision, setWalletPaymentApproving } from '@/lib/proof/wallet-session-client.mjs';
 import { scanWalletChoices } from '@/lib/proof/scan-wallet-payment.mjs';
 
 type Receipt = {
@@ -27,6 +31,7 @@ type Order = {
   receiving?: string;
   reference?: string;
   lamports?: number;
+  solPriceUsd?: number;
   usdcAmount?: string;
   usdcAccount?: string;
   status?: string;
@@ -87,6 +92,8 @@ export function PricingDesk() {
       const node = document.getElementById(id);
       if (node) node.hidden = hidden;
     };
+    const lifecycle = new AbortController();
+    const events = { signal: lifecycle.signal };
     let term = 30;
     let credits = 60;
     let usd = 12;
@@ -100,6 +107,27 @@ export function PricingDesk() {
     let busy = false;
     let checking = false;
     let requiresSignIn = false;
+    let signInToBuy = false;
+    const preferencesKey = 'pot-pricing-selection';
+    const mainButton = document.getElementById('main-btn') as HTMLButtonElement;
+    function setBusy(active: boolean) {
+      busy = active;
+      mainButton.disabled = active;
+      mainButton.setAttribute('aria-busy', String(active));
+      document.getElementById('close')?.toggleAttribute('disabled', active);
+      document.getElementById('change')?.toggleAttribute('disabled', active);
+    }
+    function quoteNote(title: string, copy: string) {
+      text('quote-title', title);
+      text('quote-copy', copy);
+    }
+    function signIn() {
+      if (!order) {
+        try { sessionStorage.setItem(preferencesKey, JSON.stringify({ plan: view().plan, token, at: Date.now() })); }
+        catch { /* Payment is still available after signing in. */ }
+      }
+      openWalletPicker({ intent: 'signin' });
+    }
     let attempt = '';
 
     function readAttempt() {
@@ -111,14 +139,18 @@ export function PricingDesk() {
       return attempt;
     }
 
-    function rememberAttempt(value: string) {
+    function rememberAttempt(value: string, required = false) {
       if (!order) return;
-      attempt = value;
+      const key = 'pot-pricing-attempt:' + order.id;
       try {
-        const key = 'pot-pricing-attempt:' + order.id;
         if (value) localStorage.setItem(key, value);
         else localStorage.removeItem(key);
-      } catch { /* The in-memory marker still covers this page. */ }
+        if (required && localStorage.getItem(key) !== value) throw Error();
+      } catch {
+        // Never start a send when a reload could lose the only recovery marker.
+        if (required) throw Error('This browser could not save payment status. Enable site storage before paying.');
+      }
+      attempt = value;
     }
 
     function estimateSol(amount: number) {
@@ -184,8 +216,8 @@ export function PricingDesk() {
       text('q-hold-l', QUOTE_HOLD);
       const main = document.getElementById('main-btn');
       const labels: Record<string, string> = {
-        idle: 'Get quote',
-        quote: 'Pay ' + amount + ' with wallet',
+        idle: signInToBuy ? 'Sign in with wallet' : 'Get quote',
+        quote: 'Review ' + amount + ' payment',
         awaiting: 'Check payment',
         confirmed: 'Done',
         expired: 'Get a new quote',
@@ -197,11 +229,13 @@ export function PricingDesk() {
       }
       const sol = token === 'sol';
       const quoted = next === 'quote' || next === 'awaiting' || next === 'expired' || next === 'error';
-      hide('q-rate', !(sol && quoted));
+      const rate = order?.solPriceUsd;
+      if (rate) text('q-rate-v', '$' + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' per SOL');
+      hide('q-rate', !(sol && quoted && rate));
       hide('q-hold-row', !(sol && quoted));
       hide('q-bar', !(sol && (next === 'quote' || next === 'awaiting')));
       hide('q-src', !(sol && quoted));
-      const locked = !(next === 'idle' || next === 'expired');
+      const locked = next !== 'idle';
       sheet.querySelectorAll('#tok button').forEach(button => {
         const own = button.getAttribute('data-rail');
         const pressed = own === token;
@@ -217,7 +251,7 @@ export function PricingDesk() {
       const hold = document.getElementById('q-hold');
       const bar = document.querySelector('#q-bar i') as HTMLElement | null;
       const live = document.getElementById('q-live');
-      if (!order || (state !== 'quote' && state !== 'awaiting')) return;
+      if (!order || busy || (state !== 'quote' && state !== 'awaiting')) return;
       if (token !== 'sol') {
         if (state === 'quote' && !quoteStillOpen(order)) setState('expired');
         return;
@@ -241,7 +275,7 @@ export function PricingDesk() {
 
     async function post(body: Record<string, unknown>) {
       const response = await fetch('/api/pricing', {
-        method: 'POST',
+        method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(20_000),
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(body),
       });
@@ -270,7 +304,11 @@ export function PricingDesk() {
     }
 
     function open(nextKind: 'pro' | 'credits', button: HTMLElement | null) {
+      if (busy) return;
       kind = nextKind;
+      signInToBuy = false;
+      hide('idle-sign', true);
+      text('idle-title', 'You approve in your wallet');
       order = null;
       attempt = '';
       requiresSignIn = false;
@@ -288,12 +326,18 @@ export function PricingDesk() {
         setState('idle');
         return;
       }
-      busy = true;
+      setBusy(true);
       const current = view();
       const rail = token === 'sol' ? 'SOL' : 'USDC';
-      const result = await post({ action: 'order', plan: current.plan, rail });
-      busy = false;
+      let result;
+      try { result = await post({ action: 'order', plan: current.plan, rail }); }
+      catch {
+        text('idle-copy', 'Could not get a quote. Check your connection and try again.');
+        return;
+      } finally { setBusy(false); }
+      if (lifecycle.signal.aborted) return;
       if (result.status === 401 && result.data.signIn) {
+        signInToBuy = true;
         text('idle-title', 'Sign in to pay');
         text('idle-copy', 'The pass or credits are added to that account.');
         document.getElementById('idle-sign')?.removeAttribute('hidden');
@@ -313,84 +357,129 @@ export function PricingDesk() {
         setState('idle');
         return;
       }
+      if (readAttempt()) { await confirm(); return; }
       if (order.asset !== 'SOL') {
         order = null;
         await getQuote();
         return;
       }
-      const result = await post({ action: 'requote', id: order.id });
-      if (result.ok && result.data.id) window.location.href = '/pricing?order=' + result.data.id;
-      else setState('error');
+      setBusy(true);
+      try {
+        const result = await post({ action: 'requote', id: order.id });
+        if (result.data.receipt) await complete(result.data.receipt);
+        else if (result.ok && result.data.id) window.location.href = '/pricing?order=' + result.data.id;
+        else setState('expired');
+      } catch { setState('expired'); }
+      finally { setBusy(false); }
     }
 
     function awaitPayment(submitted: boolean) {
-      text('await-title', submitted ? 'Payment seen. Waiting for Solana to finalize.' : 'Waiting for your payment.');
+      text('await-title', submitted ? 'Payment submitted. Waiting for Solana to finalize.' : 'Checking payment status.');
       text('await-copy', submitted
         ? 'You can reopen this checkout link to check again.'
-        : 'Check your wallet activity before making another payment.');
+        : 'We could not confirm submission. Check your wallet activity before making another payment.');
       hide('await-sign', true);
+      hide('await-wallet', true);
       setState('awaiting');
-    }
-
-    function openPayUrl() {
-      if (!order?.payUrl) {
-        setState('error');
-        return;
-      }
-      if (!quoteStillOpen(order)) {
-        setState('expired');
-        return;
-      }
-      rememberAttempt('pending');
-      awaitPayment(false);
-      window.location.href = order.payUrl;
     }
 
     async function pay() {
       if (!order || busy) return;
       if (readAttempt()) { await confirm(); return; }
-      busy = true;
-      let walletOpened = false;
+      const current = order;
+      const revision = readWalletSessionRevision();
+      const stillCurrent = () => !lifecycle.signal.aborted && order === current && quoteStillOpen(current)
+        && revision === readWalletSessionRevision() && scrim.classList.contains('open');
+      if (!stillCurrent()) { setState('expired'); return; }
+      setBusy(true);
+      let armed = false;
       try {
-        if (!order.wallet || !order.receiving || !order.reference) {
-          openPayUrl();
+        if (!current.receiving || current.receiving !== boot.receiving || !current.reference) {
+          throw Error('The recipient could not be verified. Get a new quote.');
+        }
+        const choices = scanWalletChoices(window, current.wallet);
+        const selected = walletHealthProvider();
+        const saved = readWalletPublic();
+        const choice = selected ? choices.find(item => item.provider === selected)
+          : choices.length === 1 ? choices[0] : choices.find(item => item.name === saved?.name);
+        if (current.wallet && !choice) {
+          quoteNote('Reconnect the paying wallet', 'Choose the wallet for ' + current.wallet + ', then review this payment again.');
+          openWalletPicker({ expectedAddress: current.wallet });
           return;
         }
-        const prepared = await post({ action: 'blockhash', id: order.id });
+        quoteNote('Preparing payment', 'Checking the latest order status. Your wallet has not been asked to sign.');
+        const prepared = await post({ action: 'blockhash', id: current.id });
         if (prepared.data.status === 'finalized' && prepared.data.receipt) {
           await complete(prepared.data.receipt);
           return;
         }
         const blockhash = prepared.data.blockhash;
-        if (!prepared.ok || typeof blockhash !== 'string') {
-          setState(prepared.status === 409 ? 'expired' : 'error');
+        if (prepared.status === 401) {
+          quoteNote('Sign in again', 'Use the account that opened this order.');
+          signIn();
           return;
         }
-        const provider = scanWalletChoices(window, order.wallet)[0]?.provider;
-        if (!provider?.signAndSendTransaction) {
-          openPayUrl();
-          return;
+        if (prepared.status === 409 || !quoteStillOpen(current)) { setState('expired'); return; }
+        if (!prepared.ok || typeof blockhash !== 'string' || !stillCurrent()) {
+          throw Error('Could not prepare this payment. Reopen the checkout to try again.');
         }
-        const transaction = buildPricingTransaction(order, blockhash);
         if (readAttempt()) { await confirm(); return; }
-        rememberAttempt('pending');
-        awaitPayment(false);
-        walletOpened = true;
-        const sent = await provider.signAndSendTransaction(transaction);
-        const signature = typeof sent === 'string' ? sent : sent?.signature || '';
-        if (isSignature(signature)) {
-          rememberAttempt(signature);
-          awaitPayment(true);
-          await confirm();
+        quoteNote('Review before paying', 'Check the amount, recipient and fee before signing.');
+
+        // An X-only USDC order has no payer until an external wallet builds it.
+        if (!current.wallet) {
+          const url = current.payUrl;
+          if (current.asset !== 'USDC' || !url || url !== pricingPayUrl(current)) throw Error('This payment link is unavailable.');
+          await reviewSolanaPay(current.id, { payer: 'Choose in your wallet', amount: amountLabel(),
+            recipient: current.receiving, tokenAccount: current.usdcAccount }, stillCurrent, () => {
+            if (readAttempt()) throw Error('Check the previous payment before trying again.');
+            rememberAttempt('pending', true);
+            awaitPayment(false);
+            window.location.href = url;
+          });
+          return;
         }
+        const provider = choice!.provider;
+        const transaction = buildPricingTransaction(current, blockhash);
+        const signature = await reviewWalletTransaction({
+          transaction, provider, intent: { kind: 'pricing', id: current.id }, stillCurrent,
+          onApprove: async (simulated, submit) => {
+            // Persist only on the final tap. Closing a review cannot create a pending charge.
+            if (readAttempt()) throw Error('This order already has a payment attempt.');
+            rememberAttempt('pending', true);
+            armed = true;
+            setWalletPaymentApproving(true);
+            quoteNote('Review in your wallet', 'If the details differ or the wallet shows a warning, cancel the request.');
+            mainButton.textContent = 'Waiting for wallet…';
+            const sent = await approveWalletTransaction({ transaction, simulated, provider, stillCurrent, submit,
+              onSubmitting: signature => {
+                rememberAttempt(signature, true);
+                quoteNote('Submitting your payment', 'Waiting for a response from Solana.');
+              },
+            });
+            return sent.signature;
+          },
+        });
+        rememberAttempt(signature);
+        awaitPayment(true);
+        await confirm();
       } catch (error) {
-        if (walletOpened && (error as { code?: number })?.code === 4001) {
-          rememberAttempt('');
-          setState(quoteStillOpen(order) ? 'quote' : 'expired');
-        } else if (!walletOpened) setState('error');
+        const fault = error as { code?: number; uncertain?: boolean; signature?: string };
+        if (fault?.uncertain || (armed && fault?.uncertain !== false && fault?.code !== 4001)) {
+          rememberAttempt(isSignature(fault?.signature) ? fault.signature! : readAttempt() || 'pending');
+          awaitPayment(false);
+          return;
+        }
+        if (armed) rememberAttempt('');
+        if (readAttempt()) { await confirm(); return; }
+        if (fault?.code === 4001) quoteNote('Payment cancelled', 'Nothing was submitted. Review the payment when you are ready.');
+        else quoteNote('Payment paused', error instanceof Error && !(error instanceof TypeError)
+          ? error.message : 'Could not prepare the payment. Check your connection and try again.');
+        setState(quoteStillOpen(current) ? 'quote' : 'expired');
       } finally {
-        busy = false;
-        document.getElementById('close')?.removeAttribute('disabled');
+        if (armed) setWalletPaymentApproving(false);
+        setBusy(false);
+        if (!document.querySelector('dialog[open]') && document.activeElement === document.body) mainButton.focus();
       }
     }
 
@@ -427,9 +516,9 @@ export function PricingDesk() {
         ?? returnedBalance(payload.receipt?.balance) ?? returnedBalance(payload.receipt?.paidCredits);
       if (direct !== null) return direct;
       try {
-        const response = await fetch('/api/account?summary=1&credits=1', { cache: 'no-store', credentials: 'same-origin' });
-        const body = await response.json().catch(() => null) as { paidCredits?: number } | null;
-        const paid = returnedBalance(body?.paidCredits);
+        const response = await fetch('/api/account/me', { cache: 'no-store', credentials: 'same-origin' });
+        const body = await response.json().catch(() => null) as { paidCredits?: number; credits?: { balance?: number } } | null;
+        const paid = returnedBalance(body?.paidCredits) ?? returnedBalance(body?.credits?.balance);
         if (response.ok && paid !== null) return paid;
       } catch { /* the balance was not returned */ }
       return null;
@@ -462,6 +551,7 @@ export function PricingDesk() {
           text('await-title', 'Sign in to check your payment.');
           text('await-copy', 'Use the account that opened this order.');
           hide('await-sign', false);
+          hide('await-wallet', false);
         } else if (result.data.status === 'finalized' && result.data.receipt) {
           await complete(result.data.receipt, result.data);
         } else if (result.data.status === 'failed') setState('error');
@@ -483,13 +573,13 @@ export function PricingDesk() {
           const next = buttons[(index + dir + buttons.length) % buttons.length] as HTMLElement;
           next.click();
           next.focus();
-        });
-        button.addEventListener('click', () => apply(button));
+        }, events);
+        button.addEventListener('click', () => apply(button), events);
       });
     }
 
     root.querySelectorAll('[data-open]').forEach(button => {
-      button.addEventListener('click', () => open(button.getAttribute('data-open') === 'credits' ? 'credits' : 'pro', button as HTMLElement));
+      button.addEventListener('click', () => open(button.getAttribute('data-open') === 'credits' ? 'credits' : 'pro', button as HTMLElement), events);
     });
     press('#term button', button => {
       term = Number(button.getAttribute('data-term')) || 30;
@@ -515,19 +605,22 @@ export function PricingDesk() {
       if (!order && state === 'idle') setState('idle');
     });
     press('#tok button', button => {
-      if (button.getAttribute('aria-disabled') === 'true') return;
+      if (busy || button.getAttribute('aria-disabled') === 'true') return;
       if (button.getAttribute('data-rail') === 'sol' && !boot.solPrice) return;
       token = button.getAttribute('data-rail') === 'sol' ? 'sol' : 'usdc';
       setState(state);
     });
+    document.getElementById('await-wallet')?.addEventListener('click', signIn, events);
+    document.getElementById('resume-wallet')?.addEventListener('click', signIn, events);
     document.getElementById('change')?.addEventListener('click', () => {
+      if (busy || readAttempt()) return;
       order = null;
       setState('idle');
-    });
-    document.getElementById('close')?.addEventListener('click', close);
-    scrim.addEventListener('click', event => { if (event.target === scrim) close(); });
+    }, events);
+    document.getElementById('close')?.addEventListener('click', close, events);
+    scrim.addEventListener('click', event => { if (event.target === scrim) close(); }, events);
     document.addEventListener('keydown', event => {
-      if (!scrim.classList.contains('open')) return;
+      if (!scrim.classList.contains('open') || document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') { close(); return; }
       if (event.key !== 'Tab') return;
       const nodes = [...sheet.querySelectorAll('a,button,summary')].filter(node => {
@@ -545,22 +638,26 @@ export function PricingDesk() {
       const last = nodes[nodes.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    });
+    }, events);
     document.getElementById('main-btn')?.addEventListener('click', () => {
-      if (state === 'idle') void getQuote();
-      else if (state === 'quote') void pay();
+      if (busy) return;
+      if (state === 'idle' && signInToBuy) signIn();
+      else if (state === 'idle') void getQuote();
+      else if (state === 'quote' && order) {
+        // Acquire before showing the review, so its final tap stays synchronous on mobile.
+        if (navigator.locks) {
+          const id = order.id;
+          void navigator.locks.request('pot-pay:' + id, { ifAvailable: true }, async lock => {
+            if (order?.id !== id || state !== 'quote' || busy || lifecycle.signal.aborted) return;
+            if (lock) await pay();
+            else quoteNote('Review already open', 'Finish or cancel this payment in the other tab.');
+          }).catch(() => quoteNote('Review unavailable', 'Try reopening this checkout in a single tab.'));
+        } else void pay();
+      }
       else if (state === 'expired') void requote();
       else if (state === 'awaiting' || state === 'error') void confirm();
       else if (state === 'confirmed') window.location.href = '/pricing';
-    });
-    document.getElementById('copylink')?.addEventListener('click', () => {
-      const value = order?.payUrl || '';
-      if (value) void navigator.clipboard?.writeText(value);
-    });
-    const qr = document.getElementById('qrwrap');
-    const syncQr = () => { if (qr instanceof HTMLDetailsElement) qr.open = window.innerWidth >= 760; };
-    syncQr();
-    window.addEventListener('resize', syncQr);
+    }, events);
     const timer = window.setInterval(tick, 1000);
     const pollPayment = () => { if (state === 'awaiting' && !requiresSignIn && order) void confirm(); };
     const poll = window.setInterval(pollPayment, 4000);
@@ -578,6 +675,7 @@ export function PricingDesk() {
       if (order.plan === 'credits-200') { credits = 200; usd = 30; planId = order.plan; }
       token = order.asset === 'SOL' ? 'sol' : 'usdc';
       scrim.classList.add('open');
+      document.getElementById('close')?.focus();
       if (order.receipt) void complete(order.receipt);
       else if (readAttempt()) void confirm();
       else {
@@ -599,10 +697,25 @@ export function PricingDesk() {
       }
     }
 
+    if (!order && !preview) {
+      try {
+        const prefs = JSON.parse(sessionStorage.getItem(preferencesKey) || 'null');
+        sessionStorage.removeItem(preferencesKey);
+        if (prefs && Date.now() - prefs.at < 300_000) {
+          const plan = [...root.querySelectorAll<HTMLElement>('[data-plan]')].find(item => item.dataset.plan === prefs.plan);
+          if (plan) {
+            plan.click();
+            if (prefs.token === 'sol' && boot.solPrice) token = 'sol';
+            const isPro = prefs.plan.startsWith('pro');
+            open(isPro ? 'pro' : 'credits', document.getElementById(isPro ? 'pro-cta' : 'cr-cta'));
+          }
+        }
+      } catch { /* Preferences are optional, never an authorization to pay. */ }
+    }
     return () => {
+      lifecycle.abort();
       window.clearInterval(timer);
       window.clearInterval(poll);
-      window.removeEventListener('resize', syncQr);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', pollPayment);
     };

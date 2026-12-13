@@ -7,7 +7,7 @@ import { mainnetReadEndpoints, readRpc } from '@/lib/proof/rpc-transport.mjs';
 import { session } from '@/lib/proof/access';
 import { sha256 } from '@/lib/proof/store.mjs';
 import { healthCheckWallet, validCardId, validWalletHealthQuery } from '@/lib/proof/wallet-health-query.mjs';
-import { buildRevokeTransaction, cacheFresh, cardFresh, pageBriefing, purgeExpiredWalletRows, renderWalletShareCard, WALLET_HEALTH_TTL_MS, walletCardRecord } from '@/lib/proof/wallet-health.mjs';
+import { buildRevokeTransaction, cacheFresh, cardFresh, pageBriefing, purgeExpiredWalletRows, renderWalletPreviewCard, renderWalletShareCard, WALLET_HEALTH_TTL_MS, walletCardRecord } from '@/lib/proof/wallet-health.mjs';
 import { loadWalletHealth, rateLimitedWalletBriefing } from '@/lib/proof/wallet-health-read.mjs';
 import { readRevokeStatus } from '@/lib/proof/wallet-revoke-status.mjs';
 import { coreBudgetOpen } from '@/lib/proof/gecko-transport.mjs';
@@ -37,6 +37,8 @@ export async function GET(request: Request) {
   let store: ReturnType<typeof getStore>;
   try { store = getStore(); }
   catch { return json({ error: 'source unavailable' }, 503); }
+  const address = url.searchParams.get('address') || '';
+  if (url.searchParams.get('preview') === '1') return preview(store, request, address);
   try {
     await enforceRequestRate(store, request, 'wallet-health', 12, Date.now(), 60_000, env);
   } catch (error) {
@@ -44,7 +46,6 @@ export async function GET(request: Request) {
   }
   const id = url.searchParams.get('id') || '';
   if (validCardId(id)) return card(store, request, id);
-  const address = url.searchParams.get('address') || '';
   if (url.searchParams.get('revoke') === '1') {
     return revoke(store, request, address, url.searchParams.get('account') || '', url.searchParams.get('signature'));
   }
@@ -128,6 +129,25 @@ export async function GET(request: Request) {
   }
 }
 
+async function preview(store: ReturnType<typeof getStore>, request: Request, address: string) {
+  try {
+    await enforceRequestRate(store, request, 'wallet-health-card-day', ipDailyLimits['wallet-health-card-day'], Date.now(), 86_400_000, env);
+  } catch (error) {
+    return (error as { status?: number }).status === 429 ? limited(error as { retryMinutes?: number }) : json({ error: 'source unavailable' }, 503);
+  }
+  let briefing = null;
+  try {
+    const saved = await store.getState(await cacheKey(address));
+    if (cacheFresh(saved, Date.now())) briefing = saved.briefing;
+  } catch { briefing = null; }
+  try {
+    const bytes = renderWalletPreviewCard(briefing);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return new Response(copy.buffer, { status: 200, headers: { ...headers, 'content-type': 'image/png', 'Cache-Control': briefing ? 'public, max-age=60' : 'no-store' } });
+  } catch { return json({ error: 'source unavailable' }, 503); }
+}
+
 async function card(store: ReturnType<typeof getStore>, request: Request, id: string) {
   try {
     await enforceRequestRate(store, request, 'wallet-health-card-day', ipDailyLimits['wallet-health-card-day'], Date.now(), 86_400_000, env);
@@ -151,6 +171,7 @@ async function card(store: ReturnType<typeof getStore>, request: Request, id: st
       delegates: Number(saved.delegateCount) || 0,
       includeAddress: Boolean(short),
       address: short,
+      checkedAt: typeof saved.checkedAt === 'string' ? saved.checkedAt : '',
     });
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);

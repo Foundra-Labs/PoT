@@ -2,6 +2,7 @@
 import { beginScanAttempt } from '@/lib/proof/browser-activity.mjs';
 import { rankedOutcome,scanProblem } from '@/lib/proof/scan-attempt.mjs';
 import { WalletPicker } from './wallet-picker';
+import { reviewSolanaPay, reviewWalletTransaction } from '@/components/wallet-review';
 import { walletBrowserLinks } from '@/lib/proof/phantom-browse.mjs';
 import { STAGING_ORIGIN } from '@/lib/proof/site-origins.mjs';
 import { isMobileBrowser, prepareWalletChoices } from '@/lib/proof/wallet-connect.mjs';
@@ -10,8 +11,8 @@ import {useEffect,useRef,useState} from 'react';
 import {setupNetworks,type SetupNetwork} from '@/lib/proof/newly-bonded';
 import {monthlyDailyScans} from '@/lib/proof/chain-plan.mjs';
 import {decode58} from '@/lib/proof/core.mjs';
-import {scanPaymentStatusRequest} from '@/lib/proof/scan-payment.mjs';
-import {approveScanPayment,freshScanBlockhash,readScanPaymentTrace,recordScanPaymentStep,SCAN_BLOCKHASH_REFRESH_MS,SCAN_PAYMENT_TRACE_KEY,scanPaymentAttemptKey,scanPaymentTraceText,scanWalletChoices} from '@/lib/proof/scan-wallet-payment.mjs';
+import {isSignature,scanPaymentStatusRequest} from '@/lib/proof/scan-payment.mjs';
+import {approveScanPayment,buildScanPayment,freshScanBlockhash,readScanPaymentTrace,recordScanPaymentStep,SCAN_BLOCKHASH_REFRESH_MS,SCAN_PAYMENT_TRACE_KEY,scanPaymentAttemptKey,scanPaymentSettling,scanPaymentTraceText,scanWalletChoices} from '@/lib/proof/scan-wallet-payment.mjs';
 import {inWalletBrowser} from '@/lib/proof/wallet-connect.mjs';
 import {reviewLookupHref} from '@/lib/proof/lookup-links.mjs';
 import {rankedScanMode} from '@/lib/proof/ranked-scan.mjs';
@@ -59,7 +60,7 @@ export function lamportsText(value:number){
 export function scanPaymentLink(order:Invoice|undefined,wallet:string|undefined){
   const amount=order&&lamportsText(order.lamports);
   if(!order||!amount||order.wallet!==wallet||!isAddress(order.wallet)||!isAddress(order.treasury)||
-    !isAddress(order.reference)||!['single','monthly'].includes(order.plan))return null;
+    order.wallet===order.treasury||!isAddress(order.reference)||!['single','monthly'].includes(order.plan))return null;
   return 'solana:'+order.treasury+'?'+new URLSearchParams({amount,memo:'POT-ORDER:'+order.reference,
     reference:order.reference,label:order.plan==='monthly'?'Proof of Touch monthly pass':'Proof of Touch chain credits'});
 }
@@ -83,11 +84,11 @@ export function paymentStatusMessage(data:PaymentStatus){
 
 type WalletChoice={id:string;name:string;provider:any;remote?:boolean};
 export function ScanCheckout({access,guest,loading,busy,plan,onCheckout,onCheck,onCopy,signature,onSignature,paymentMessage,
-  choices=[],selected='',onSelect,onRefreshWallets,onApprove,onCancel,attempt='',catalog,onCheckRetry,retryReady=false,blockhashReady=false}: {
+  choices=[],selected='',onSelect,onRefreshWallets,onApprove,onCancel,attempt='',manualRequest='',catalog,onCheckRetry,retryReady=false,blockhashReady=false}: {
   access:ScanAccess|null;guest:boolean;loading:boolean;busy:string;plan:Plan;onCheckout:(plan:Plan)=>void;
   onCheck:(signature?:string)=>void;onCopy:(link:string)=>void;signature:string;onSignature:(value:string)=>void;paymentMessage:string;
   choices?:WalletChoice[];selected?:string;onSelect?:(id:string)=>void;onRefreshWallets?:()=>void;onApprove?:()=>void;onCancel?:()=>void;
-  attempt?:string;catalog?:PublicPlans|null;onCheckRetry?:()=>void;retryReady?:boolean;blockhashReady?:boolean;
+  attempt?:string;manualRequest?:string;catalog?:PublicPlans|null;onCheckRetry?:()=>void;retryReady?:boolean;blockhashReady?:boolean;
 }){
   const [payPicker,setPayPicker]=useState(false);
   async function openPayPicker(){
@@ -99,7 +100,7 @@ export function ScanCheckout({access,guest,loading,busy,plan,onCheckout,onCheck,
   const quote=order?.lamports??(payment?(monthly?payment.monthlyPrice:payment.creditPackPrice??payment.price*3):null);
   const amount=quote===null?null:lamportsText(quote),payLink=scanPaymentLink(order,access?.wallet);
   const wallet=choices.find(choice=>choice.id===selected);
-  const receipt=/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(attempt)&&decode58(attempt).length===64?attempt:'';
+  const receipt=isSignature(attempt)?attempt:'';
   const planButton=(target:Plan,label:string)=>{
     const saved=access?.orders?.some(value=>value.plan===target);
     if(guest)return <a className="outline-button" href={'/?view=account&connect=1&next='+encodeURIComponent('?view=credits&plan='+target)}>Sign in to buy {target==='single'?'credits':'Pro'}</a>;
@@ -144,8 +145,10 @@ export function ScanCheckout({access,guest,loading,busy,plan,onCheckout,onCheck,
           <dt>Recipient</dt><dd><code>{order.treasury}</code></dd></dl>
         <details><summary>Order reference</summary><code>{order.reference}</code></details>
       </div>
-      {attempt&&<p>{retryReady
+      {attempt&&busy!=='wallet-payment'&&<p>{retryReady
         ? 'The previous transaction was not found after its expiry window. You can open one fresh wallet confirmation.'
+        : attempt==='external'
+          ? 'A Solana Pay request was prepared. Check payment status after approval. Do not pay again.'
         : attempt==='pending'
           ? 'No receipt came back from your wallet. This does not mean the payment failed. Check payment status or look in wallet activity. Do not pay again.'
           : 'Your wallet returned a transaction ID. Check payment status to see if Solana finalized it. Do not pay again.'}</p>}
@@ -162,7 +165,7 @@ export function ScanCheckout({access,guest,loading,busy,plan,onCheckout,onCheck,
           <div className={s.actions}>
             {choices.length>0&&blockhashReady!==true&&<p role="status">{BLOCKHASH_WAIT}</p>}
             {choices.length>0&&<button type="button" className="primary-button" disabled={!!busy||!wallet||blockhashReady!==true} onClick={onApprove}>
-              {busy==='wallet-payment'?'Waiting for wallet…':wallet?(retryReady?'Retry with ':'Checkout with ')+wallet.name:'Checkout with wallet'}
+              {busy==='payment-review'?'Review payment…':busy==='wallet-payment'?'Waiting for wallet…':wallet?(retryReady?'Retry with ':'Checkout with ')+wallet.name:'Checkout with wallet'}
             </button>}
             {!choices.length&&<>
               <button type="button" className="outline-button" disabled={!!busy} onClick={()=>{void openPayPicker();}}>Choose a wallet</button>
@@ -189,11 +192,12 @@ export function ScanCheckout({access,guest,loading,busy,plan,onCheckout,onCheck,
         deepLinks={!choices.length && typeof window!=='undefined' && isMobileBrowser(window) ? walletBrowserLinks(window.location.href) : []}
         message={!choices.length ? 'No compatible browser wallet is connected to this checkout address. Open this page in your wallet’s browser or connect that address, then refresh the list.' : ''}
         busy={!!busy} onClose={()=>setPayPicker(false)} onChoose={choice=>{onSelect?.(choice.id);setPayPicker(false);}}/>
-      {!attempt&&<details className={s.details}><summary>Use a Solana Pay request</summary>
+      {!attempt&&!choices.length&&<details className={s.details}><summary>Use a Solana Pay request</summary>
         <p>Use this only if your wallet supports importing Solana Pay requests and does not connect here. Pay from the same wallet shown above. Do not send SOL manually or pay twice.</p>
-        <label>Solana Pay request<input readOnly value={payLink} onFocus={event=>event.currentTarget.select()}/></label>
-        <button type="button" className="outline-button" onClick={()=>onCopy(payLink)}>Copy Solana Pay request</button>
-      </details>}</>:<p role="alert">This saved checkout could not be read. Reload access before attempting payment.</p>}</>:
+        <button type="button" className="outline-button" disabled={!!busy} onClick={()=>onCopy(payLink)}>Review Solana Pay request</button>
+      </details>}
+      {attempt==='external'&&manualRequest===payLink&&<label>Solana Pay request<input readOnly value={payLink} onFocus={event=>event.currentTarget.select()}/></label>}
+      </>:<p role="alert">This saved checkout could not be read. Reload access before attempting payment.</p>}</>:
       loading?<p>Checking payment availability…</p>:guest?<p>Sign in to check payment availability.</p>:
       !payment?<p>New credit purchases are unavailable.</p>:null}
     {!!access?.orders?.length&&<details className={s.recovery} open={Boolean(attempt)||undefined}>
@@ -219,6 +223,7 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
   const [catalog,setCatalog]=useState<PublicPlans|null>(null);
   const [plan,setPlan]=useState<Plan>(checkoutOnly?'monthly':'single'),[guest,setGuest]=useState(false),[paymentMessage,setPaymentMessage]=useState(rememberedPaymentMessage);
   const [signature,setSignature]=useState(''),[recovery,setRecovery]=useState<PendingScan|null>(null),[storageIssue,setStorageIssue]=useState(false);
+  const [manualRequest,setManualRequest]=useState('');
   const [retryReceipt,setRetryReceipt]=useState<{reference:string;signature:string}|null>(null);
   const [lookup,setLookup]=useState('');
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -236,7 +241,7 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
   }
   const attempt=attemptFor(order);
   const staging=(typeof document!=='undefined'&&document.documentElement?.dataset?.staging==='1')||(typeof location!=='undefined'&&location.origin===STAGING_ORIGIN);
-  const canCheckRetry=staging&&!!order&&/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(attempt);
+  const canCheckRetry=staging&&!!order&&isSignature(attempt);
   const retryReady=canCheckRetry&&!!retryReceipt&&retryReceipt.reference===order?.reference&&retryReceipt.signature===attempt;
   orderRef.current=order;retrySignatureRef.current=retryReady?attempt:undefined;
   function usableBlockhash(previousSignature?:string){
@@ -310,7 +315,11 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
       }
       if(action==='cancel-checkout'&&(data.voided===true||data.settled===true)){
         const saved=current.current?.orders?.find(value=>value.reference===body.reference);
-        if(saved)try{window.localStorage.removeItem(scanPaymentAttemptKey(saved));}catch{/* The new checkout uses a different reference. */}
+        if(saved)try{
+          const key=scanPaymentAttemptKey(saved);
+          window.localStorage.removeItem(key);
+          window.localStorage.removeItem(key+':submittedAt');
+        }catch{/* The new checkout uses a different reference. */}
         setSignature('');setRetryReceipt(null);
       }
       if(data.order){
@@ -446,11 +455,47 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
     retainPending(value as PendingScan);
     void request({action:'scan',id:value.id,chains:value.chains,maxCredits:value.maxCredits,...(value.report?{report:value.report}:{})},false,undefined,previous?'recovery':'ranked');
   }
-  async function copyPaymentLink(link:string){
-    try{await navigator.clipboard.writeText(link);setPaymentMessage('Solana Pay request copied. Import it only in the wallet signed in here.');}
-    catch{setPaymentMessage('Copy the Solana Pay request from Payment details.');}
+  function cancelCheckout(){
+    if(!order||approving.current||active.current)return;
+    try{
+      if(scanPaymentSettling(window.localStorage,order)){
+        setPaymentMessage('A payment may still be confirming. Check its status and wait two minutes before cancelling.');
+        return;
+      }
+    }catch{setPaymentMessage('Your browser could not read the payment status. Check your wallet activity first.');return;}
+    void request({action:'cancel-checkout',plan:order.plan,reference:order.reference});
   }
-  function approvePayment(previousSignature?:string){
+  async function copyPaymentLink(link:string){
+    if(!order||approving.current||active.current||link!==scanPaymentLink(order,current.current?.wallet))return;
+    const revision=readWalletSessionRevision();
+    const stillCurrent=()=>mounted.current&&readWalletSessionRevision()===revision&&
+      current.current?.wallet===order.wallet&&orderRef.current?.reference===order.reference&&!attemptFor(order);
+    approving.current=true;
+    setBusy('payment-review');
+    try{
+      await reviewSolanaPay(order.reference,{
+        payer:order.wallet,recipient:order.treasury,amount:lamportsText(order.lamports)+' SOL',
+      },stillCurrent,async()=>{
+        if(!stillCurrent())throw Error('Check payment status before paying again.');
+        // A payment made outside this browser can settle without a returned signature.
+        window.localStorage.setItem(scanPaymentAttemptKey(order),'external');
+        try{
+          await navigator.clipboard.writeText(link);
+          setPaymentMessage('Solana Pay request copied. Import it only in the paying wallet shown here.');
+        }catch{
+          setManualRequest(link);
+          setPaymentMessage('Clipboard unavailable. Copy the reviewed Solana Pay request below.');
+        }
+      },'copy');
+    }catch(error){
+      if(mounted.current)setPaymentMessage((error as {code?:number})?.code===4001?
+        'Payment review cancelled. No request was copied.':'Could not prepare the request. Check payment status before trying again.');
+    }finally{
+      approving.current=false;
+      if(mounted.current&&!active.current)setBusy('');
+    }
+  }
+  async function approvePayment(previousSignature?:string){
     if(!order||!scanPaymentLink(order,current.current?.wallet)||approving.current||active.current)return;
     const chosen=scanWalletChoices(window,order.wallet).find(value=>value.id===selected);
     if(!chosen){refreshWallets();setPaymentMessage('Choose a connected Solana wallet that matches this checkout.');return;}
@@ -460,20 +505,43 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
     }
     const blockhash=usableBlockhash(previousSignature);
     if(!blockhash){setPrepared(current=>current&&freshScanBlockhash(current)?current:null);setPaymentMessage(BLOCKHASH_WAIT);return;}
-    approving.current=true;setBusy('wallet-payment');
-    setPaymentMessage('Review the amount and recipient in '+chosen.name+'.');
+    approving.current=true;setBusy('payment-review');
+    setPaymentMessage('Review the amount and recipient before opening '+chosen.name+'.');
     const revision=readWalletSessionRevision();
     const stillCurrent=()=>mounted.current&&readWalletSessionRevision()===revision&&
-      current.current?.wallet===order.wallet&&Boolean(current.current?.orders?.some(value=>value.reference===order.reference));
-    // No await before this call. The wallet sheet has to open in the same turn as the tap.
-    const pending=approveScanPayment({order,blockhash,provider:chosen.provider,storage:window.localStorage,traceStorage:window.sessionStorage,stillCurrent,previousSignature});
-    void Promise.resolve(pending).then(submitted=>{
-      if(mounted.current){setSignature(submitted);setPaymentMessage('Submitted. Checking for final confirmation.');}
+      current.current?.wallet===order.wallet&&orderRef.current?.reference===order.reference&&
+      current.current?.orders?.some(value=>value.reference===order.reference)===true;
+    let submitted='';
+    let walletRequested=false;
+    try{
+      const transaction=buildScanPayment(order,blockhash);
+      submitted=await reviewWalletTransaction({
+        transaction,provider:chosen.provider,intent:{kind:'scan',reference:order.reference},stillCurrent,
+        onApprove:(simulated,submit)=>{
+          if(!freshScanBlockhash(prepared))throw Error('The payment review expired. Reopen checkout for a fresh review.');
+          walletRequested=true;
+          setBusy('wallet-payment');
+          setPaymentMessage('Review the request in '+chosen.name+'.');
+          return approveScanPayment({order,blockhash,simulated,submit,provider:chosen.provider,storage:window.localStorage,stillCurrent,previousSignature});
+        },
+      });
+      if(stillCurrent()){setSignature(submitted);setPaymentMessage('Submitted. Checking for final confirmation.');}
       try{window.sessionStorage.removeItem(SCAN_PAYMENT_TRACE_KEY);}catch{/* Diagnostic only. */}
-      if(submitted&&stillCurrent())void request(scanPaymentStatusRequest(current.current,attemptFor,{reference:order.reference,signature:submitted}),true);
-    },(error:any)=>{
-      if(mounted.current)setPaymentMessage(error?.message||'Payment could not be prepared.');
-    }).finally(()=>{approving.current=false;if(mounted.current)setBusy('');});
+    }catch(reason){
+      const error=reason as {code?:number;signature?:string;uncertain?:boolean;message?:string};
+      if(mounted.current){
+        if(error?.uncertain&&error.signature&&isSignature(error.signature)&&stillCurrent()){
+          submitted=error.signature;
+          setSignature(submitted);
+        }
+        setPaymentMessage(!walletRequested&&error?.code===4001?'Payment review cancelled. No payment was sent.':
+          error?.message||'Payment could not be prepared.');
+      }
+    }finally{
+      approving.current=false;
+      if(mounted.current&&!active.current)setBusy('');
+    }
+    if(submitted&&stillCurrent())void request(scanPaymentStatusRequest(current.current,attemptFor,{reference:order.reference,signature:submitted}),true);
   }
   function beginCheckout(next:Plan){
     if(active.current||approving.current)return;
@@ -490,10 +558,10 @@ export default function ChainScan({checkoutOnly=false, copyAddress}:{checkoutOnl
   }
   const checkout=<ScanCheckout access={access} guest={guest} loading={busy==='access'} busy={busy} plan={plan}
     onCheckout={beginCheckout} onCheck={receipt=>void request(receipt?{action:'payment-status',signature:receipt}:scanPaymentStatusRequest(current.current,attemptFor))}
-    onCopy={link=>void copyPaymentLink(link)} signature={signature} onSignature={setSignature} paymentMessage={paymentMessage}
+    onCopy={link=>void copyPaymentLink(link)} manualRequest={manualRequest} signature={signature} onSignature={setSignature} paymentMessage={paymentMessage}
     choices={choices} selected={selected} onSelect={setSelected} onRefreshWallets={refreshWallets}
     onApprove={()=>void approvePayment(retryReady?attempt:undefined)}
-    onCancel={order?()=>void request({action:'cancel-checkout',plan:order.plan,reference:order.reference}):undefined}
+    onCancel={order?cancelCheckout:undefined}
     onCheckRetry={canCheckRetry&&order?()=>void request({action:'payment-retry-check',reference:order.reference,previousSignature:attempt}):undefined}
     retryReady={retryReady} attempt={attempt} catalog={catalog} blockhashReady={Boolean(usableBlockhash(retryReady?attempt:undefined))}/>;
   if(checkoutOnly)return <div className="workspace-stack">

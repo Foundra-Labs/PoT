@@ -31,15 +31,16 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const origin = pageOrigin();
   const base = tokenPageMetadata(mint, symbol);
   const image = mint ? origin + '/api/share-card?mint=' + mint : origin + '/proof-mark.png';
+  const page = mint ? origin + '/receipt/' + mint : origin + '/';
   return {
     metadataBase: new URL(origin),
     ...base,
     openGraph: {
       ...base.openGraph,
-      url: origin,
+      url: page,
       images: [{ url: image, width: mint ? 1200 : undefined, height: mint ? 630 : undefined }],
     },
-    twitter: { card: 'summary_large_image' as const, title: base.title, images: [image] },
+    twitter: { card: 'summary_large_image' as const, title: base.title, description: base.description, images: [image] },
   };
 }
 

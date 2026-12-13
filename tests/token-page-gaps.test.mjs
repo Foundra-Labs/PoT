@@ -143,7 +143,7 @@ test('the token page renders the share card at the receipt URL', async () => {
     reasons: [], advice: '', cells: [], apiOn: false, onToggle: () => {}, disagreements: [], gt: null,
   }));
   assert.match(html, new RegExp('href="' + permalink.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
-  assert.match(html, />Share card</);
+  assert.match(html, />Share receipt</);
   assert.doesNotMatch(html, /role="dialog"/);
   const receipt = readFileSync(new URL('../components/verdict-receipt.tsx', import.meta.url), 'utf8');
   assert.match(receipt, /<ShareCardLink/);

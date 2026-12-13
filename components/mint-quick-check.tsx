@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import MintMarketSnapshot, { type PoolIdentity, type PoolPartial, type Snapshot } from './mint-market-snapshot';
 import LiveLaunchReceipt from './live-launch-receipt';
-import MintXMentions, { type Mentions } from './mint-x-mentions';
+import MintXMentions, { XSpotlight, type Mentions } from './mint-x-mentions';
 import TrendingExample, { type TrendingSelection } from './trending-example';
 import { openWalletPicker } from './wallet-picker';
-import MarketDepth from './market-depth';
+import MarketDepth, { DepthChart, DepthPools, DepthTrades, useMarketDepth } from './market-depth';
 import { ApiCaption, useShowApi } from '@/lib/proof/api-sources.mjs';
-import TokenFirstLook from './token-first-look';
+import TokenFirstLook, { GtScoreCard } from './token-first-look';
 import { BarStrip, Card, CardHead, Icon, Pill } from './ui/pot';
 import HolderMap from './holder-map';
 import { chainFromEvidence, compareClaims } from '@/lib/proof/claim-chain.mjs';
@@ -157,6 +157,7 @@ type SearchHit = { mint: string; pool: string; name: string; symbol: string; liq
 export default function MintQuickCheck({ featured = false, initialMint = '', showApi = false, xSignIn = false, xHandle = '' }: { featured?: boolean; initialMint?: string; showApi?: boolean; xSignIn?: boolean; xHandle?: string }) {
   const [input, setInput] = useState(initialMint);
   const [checkedMint, setCheckedMint] = useState('');
+  const depthState = useMarketDepth(featured ? checkedMint : null);
   const [receiptCleared, setReceiptCleared] = useState(false);
   const [selected, setSelected] = useState<TrendingSelection | null>(null);
   const [result, setResult] = useState<Checked | null>(null);
@@ -511,6 +512,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
             chain: result?.account || (problem === 'source unavailable' ? { unavailable: true } : null),
             info: info ? { ...info, kind: 'info' } : infoNote ? { kind: 'unavailable' } : null,
             created: receipt?.createdAt ? { at: receipt.createdAt, source: 'chain' } : null,
+            checkedAt: result?.checkedAt,
           })}
           name={info?.name || selected?.name || ''}
           symbol={info?.symbol || selected?.symbol || ''}
@@ -546,6 +548,15 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
           onLabelsToggle={toggleApiLabels}
           disagreements={sourceDisagreements({ facts: result?.facts || [], info }).map(row => ({ ...row, status: 'mismatch' }))}
           gt={info?.gtScore != null ? { score: info.gtScore, details: info.gtDetails, api: info.endpoint + ' · fetched ' + info.fetchedAt + ' · cache age ' + info.cacheAgeSec + 's', attribution: info.attribution, sourceUrl: info.sourceUrl, fetchedAt: info.fetchedAt, provider: info.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko' } : null}
+          spotlight={featured && checkedMint ? <XSpotlight mint={checkedMint} onComplete={updateSocial} /> : null}
+          chart={featured && result ? <DepthChart depth={depthState.depth} windowKey={depthState.windowKey} setWindowKey={depthState.setWindowKey} pool={market?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
+          lower={featured && result ? <>
+            <div className="pot-cols pot-cols--6-6 pot-depth-split">
+              <DepthPools depth={depthState.depth} pool={market?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} />
+              <DepthTrades depth={depthState.depth} labelsOn={apiLabels} />
+            </div>
+            {holders ? <HolderMap rows={holders.rows} links={holders.links} linksChecked={holders.linksChecked} linksSampled={holders.linksSampled} rawTop10={holders.rawTop10} excludedTop10={holders.excludedTop10} api={apiOn ? holders.endpoint + ' · fetched ' + holders.fetchedAt + ' · cache age ' + holders.cacheAgeSec + 's' : null} labelsOn={apiLabels} provider={holders.endpoint.includes('/onchain/') ? 'CoinGecko' : 'GeckoTerminal'} asOf={holders.fetchedAt} aside={info?.gtScore != null ? <GtScoreCard gt={{ score: info.gtScore, details: info.gtDetails, api: info.endpoint + ' · fetched ' + info.fetchedAt + ' · cache age ' + info.cacheAgeSec + 's', attribution: info.attribution, sourceUrl: info.sourceUrl, fetchedAt: info.fetchedAt, provider: info.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko' }} labelsOn={apiLabels} /> : null} /> : null}
+          </> : null}
         />
         {!featured && info?.holders ? <p className={styles.meta}>Holder count {info.holders.count.toLocaleString('en-US')} as of <time dateTime={info.holders.lastUpdated}>{info.holders.lastUpdated}</time>{info.holders.top10 !== null ? ' · top 10 ' + info.holders.top10.toFixed(2) + '%' : ''}. <a href={info.sourceUrl || 'https://www.coingecko.com/en/api'} target="_blank" rel="noopener noreferrer">{info.attribution || COINGECKO_CREDIT}</a><ApiCaption on={apiLabels} figureKey="holders" provider={info.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko'} asOf={info.holders.lastUpdated} />{info.holders.top10 !== null ? <ApiCaption on={apiLabels} figureKey="holders" provider={info.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko'} asOf={info.holders.lastUpdated} /> : null}</p> : !featured && infoNote ? <p>{infoNote}</p> : null}
         {!featured && info?.categories?.length ? <p className={styles.meta}>Categories · {info.categories.join(' · ')}</p> : null}
@@ -559,9 +570,6 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
         {!featured && accountMissing && <p className={styles.meta}>No mint account was found, so launch evidence was not requested.</p>}
 
         {featured && result ? <div hidden><MintMarketSnapshot key={checkedMint} mint={checkedMint} auto onComplete={updateMarket} /></div> : null}
-        {featured && result ? <MarketDepth mint={checkedMint} pool={market?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
-        {featured && holders ? <section className="pot-card"><h2 className="pot-card__title">Holder map</h2><HolderMap rows={holders.rows} links={holders.links} linksChecked={holders.linksChecked} linksSampled={holders.linksSampled} rawTop10={holders.rawTop10} excludedTop10={holders.excludedTop10} api={apiOn ? holders.endpoint + ' · fetched ' + holders.fetchedAt + ' · cache age ' + holders.cacheAgeSec + 's' : null} labelsOn={apiLabels} provider={holders.endpoint.includes('/onchain/') ? 'CoinGecko' : 'GeckoTerminal'} asOf={holders.fetchedAt} /></section> : null}
-        {featured && result ? <MintXMentions key={checkedMint + '-x'} mint={checkedMint} onComplete={updateSocial} /> : null}
         {featured ? <button type="button" className="pot-btn" style={{ width: '100%', justifyContent: 'space-between' }} aria-pressed={apiOn} onClick={toggleApi}>Sources for every figure</button> : null}
         {!featured && <p className={styles.caseStatus} role="status">{sourcesReading ? 'Investigating · Reading chain and market' : 'Investigation complete · See sources and coverage below'}</p>}
         {!featured && <div className={styles.caseDetails}>
@@ -573,7 +581,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
           </details>
           <details><summary><span>Security</span><small>Authorities, LP, and launch buys</small></summary>
             <ul>{result?.facts.filter(fact => fact.alert || /expected for|non-transferable|frozen|close authority|Confidential|paused/i.test(fact.title)).map(fact => <li key={fact.title}><strong>{asOfText(fact.title, fact.asOf)}</strong><Evidence fact={fact} /></li>)}</ul>
-            {market?.lp?.unavailable ? <p>LP lock: source unavailable</p> : market?.lp ? <p>LP lock: {market.lp.status === 'not-verified' ? 'not verified' : market.lp.status}. {market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noopener noreferrer">Evidence ↗</a></> : null}</p> : null}
+            {market?.lp?.unavailable ? <p>LP lock: source unavailable</p> : market?.lp ? <p>{market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noopener noreferrer">Evidence ↗</a></> : null}</p> : null}
           </details>
           <details open><summary><span>Market</span><small>{market ? market.source + ' · Pool snapshot' : marketDone ? selected ? 'Trending sample' : 'Market source unavailable' : 'Reading…'}</small></summary>
             {selected && <p className={styles.meta}>Top-line market data: <a href={'https://www.geckoterminal.com/solana/pools/' + selected.pool} target="_blank" rel="noopener noreferrer">{selected.source} pool ↗</a>{' · '}<time dateTime={new Date(selected.observedAt).toISOString()}>{new Date(selected.observedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</time></p>}
@@ -692,9 +700,9 @@ function CreatorFunding({ value }: { value: unknown }) {
   </section>;
 }
 
-function heroStrip(lp: { status?: string; unavailable?: string; reason?: string; bars?: { pct: number; emphasis?: boolean }[] } | null | undefined, receipt: { createdAt?: string; slotBuys?: number[] | null } | null) {
+function heroStrip(lp: { status?: string; unavailable?: string; reason?: string; poolSupply?: string; bars?: { pct: number; emphasis?: boolean; label?: string }[] } | null | undefined, receipt: { createdAt?: string; slotBuys?: number[] | null } | null) {
   const bars = Array.isArray(lp?.bars) ? lp.bars.filter(bar => Number.isFinite(bar.pct) && bar.pct > 0).slice(0, 12) : [];
-  if (bars.length && lpIsChecked(lp)) return { kind: 'lp' as const, bars };
+  if (lp?.poolSupply && bars.length && lpIsChecked(lp)) return { kind: 'lp' as const, bars };
   const slots = receipt?.slotBuys;
   if (receipt?.createdAt && launchIsRecent(receipt.createdAt) && Array.isArray(slots) && slots.length === 12 && slots.every(count => Number.isSafeInteger(count) && count >= 0) && slots.some(count => count > 0)) {
     return { kind: 'launch' as const, counts: slots };

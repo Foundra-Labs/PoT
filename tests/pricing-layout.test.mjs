@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import ts from 'typescript';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { browser } from './chrome-browser.mjs';
 import { encode58 } from '../lib/proof/core.mjs';
 import { buildPricingOrder, FREE_LINE } from '../lib/proof/pricing.mjs';
@@ -11,8 +12,8 @@ import { USDC_MINT } from '../lib/proof/pricing.mjs';
 
 const STATES = [
   ['idle', 'You approve in your wallet'],
-  ['quote', 'Waiting for your approval'],
-  ['awaiting', 'Payment seen. Waiting for Solana to finalize.'],
+  ['quote', 'Review before paying'],
+  ['awaiting', 'Payment submitted. Waiting for Solana to finalize.'],
   ['confirmed', 'Payment finalized'],
   ['expired', 'This quote expired'],
   ['error', 'We could not read the payment'],
@@ -60,25 +61,39 @@ test('checkout reload checks a known signature or an interrupted wallet without 
   let signedIn = true;
   let finalized = false;
   const receipt = { signature, amount: first.lamports, passEnds: new Date(Date.now() + 86_400_000).toISOString() };
-  // Mount the compiled checkout component on real markup with an inert wallet and fixture API.
-  const desk = ts.transpileModule(readFileSync(new URL('components/pricing-desk.tsx', root), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText.replace(/^import .+;\r?$/gm, '');
-  const script = [
-    'const useEffect = mount => mount();',
-    'const confirmedDetail = () => "Your pass is active.";',
-    'const QUOTE_HOLD = "Quote held";',
-    'const lamportsForUsd = () => 90000000;',
-    'const quoteStillOpen = order => order.expires > Date.now();',
-    'const buildPricingTransaction = () => ({});',
-    'const isSignature = value => value === ' + JSON.stringify(signature) + ';',
-    'const scanWalletChoices = () => [{ provider: { signAndSendTransaction() {',
-    '  localStorage.setItem("fixture-sends", String(Number(localStorage.getItem("fixture-sends")) + 1));',
-    '  return new Promise(resolve => { window.finishWallet = () => resolve(' + JSON.stringify(signature) + '); });',
-    '} } }];',
-    desk,
-    'PricingDesk();',
-  ].join('\n');
+  // Real checkout, review and wallet-standard adapter. The only wallet and
+  // network activity is the fixture on this local origin.
+  const require = createRequire(import.meta.url);
+  const { build } = createRequire(require.resolve('wrangler'))('esbuild');
+  const fixture = `
+    import { createRoot } from 'react-dom/client';
+    import { getWallets } from '@wallet-standard/app';
+    import { PricingDesk } from '@/components/pricing-desk';
+    const account = { address: ${JSON.stringify(first.wallet)}, chains: ['solana:mainnet'],
+      features: ['solana:signMessage', 'solana:signAndSendTransaction'] };
+    getWallets().register({ name: 'Fixture wallet', accounts: [account], chains: account.chains, features: {
+      'standard:connect': { connect: async () => ({ accounts: [account] }) },
+      'standard:events': { on: () => () => {} },
+      'solana:signMessage': { signMessage() { throw Error('Unexpected message'); } },
+      'solana:signAndSendTransaction': {
+        supportedTransactionVersions: ['legacy'],
+        signAndSendTransaction() {
+          if (window.decline) return Promise.reject({code:4001});
+          localStorage.setItem('fixture-sends', String(Number(localStorage.getItem('fixture-sends')) + 1));
+          return new Promise(resolve => { window.finishWallet = () => resolve([{ signature: new Uint8Array(64).fill(4) }]); });
+        },
+      },
+    } });
+    createRoot(document.getElementById('app')).render(<PricingDesk />);
+  `;
+  const { outputFiles } = await build({
+    stdin: { contents: fixture, loader: 'tsx', resolveDir: fileURLToPath(root) },
+    jsx: 'automatic', bundle: true, minify: true, write: false, outfile: 'desk.js',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const script = outputFiles.find(x => x.path.endsWith('.js')).text;
+  const css = outputFiles.find(x => x.path.endsWith('.css')).text;
+  let simulationFails = false;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     if (url.pathname === '/desk.js') {
@@ -89,7 +104,17 @@ test('checkout reload checks a known signature or an interrupted wallet without 
       const order = url.searchParams.get('order') === interrupted.id ? interrupted : first;
       const html = pricingDocument({ bot: false, rails: ['SOL', 'USDC'], receiving: USDC_MINT, solPrice: 100, order });
       res.writeHead(200, { 'content-type': 'text/html' })
-        .end('<!doctype html><title>Checkout rehearsal</title>' + html + '<script type="module" src="/desk.js"></script>');
+        .end('<!doctype html><title>Checkout rehearsal</title><style>' + css + '</style><div id="app"></div>' + html + '<script type="module" src="/desk.js"></script>');
+      return;
+    }
+    if (url.pathname === '/api/wallet-transaction') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const action = JSON.parse(body);
+      assert.equal(action.kind, 'pricing');
+      assert.equal(action.action, 'simulate');
+      res.writeHead(simulationFails ? 422 : 200, { 'content-type': 'application/json' })
+        .end(JSON.stringify(simulationFails ? { error: 'Simulation failed.' } : { transaction: action.transaction, feeLamports: 5000 }));
       return;
     }
     if (url.pathname === '/api/pricing') {
@@ -97,7 +122,7 @@ test('checkout reload checks a known signature or an interrupted wallet without 
       for await (const chunk of req) body += chunk;
       const action = JSON.parse(body);
       calls.push(action);
-      const payload = action.action === 'blockhash' ? { blockhash: 'fixture' }
+      const payload = action.action === 'blockhash' ? { blockhash: encode58(new Uint8Array(32).fill(8)) }
         : finalized ? { status: 'finalized', receipt } : { status: 'confirming' };
       res.writeHead(signedIn ? 200 : 401, { 'content-type': 'application/json' })
         .end(JSON.stringify(signedIn ? payload : { signIn: true }));
@@ -129,11 +154,37 @@ test('checkout reload checks a known signature or an interrupted wallet without 
 
     await call('Page.navigate', { url: origin + '/pricing?order=' + first.id });
     await waitFor(state('quote'));
-    await evaluate(click + ';' + click);
+    const ready = 'document.querySelector("dialog[open] footer button:last-child:enabled")?.textContent === "Continue to wallet"';
+    const approve = 'document.querySelector("dialog[open] footer button:last-child").click()';
+    const marker = 'localStorage.getItem("pot-pricing-attempt:' + first.id + '")';
+    simulationFails = true;
+    await evaluate(click);
+    await waitFor('document.querySelector("dialog[open]")?.innerText.includes("Simulation failed.")');
+    assert.equal(await evaluate(marker), null);
+    await evaluate('document.querySelector("dialog footer button").click()');
+    await waitFor('!document.getElementById("main-btn").disabled');
+    simulationFails = false;
+    await evaluate(click);
+    await waitFor(ready);
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await waitFor('!document.querySelector("dialog[open]") && !document.getElementById("main-btn").disabled');
+    assert.equal(await evaluate('document.getElementById("scrim").classList.contains("open")'), true);
+    assert.equal(await evaluate(marker), null);
+    await evaluate(click);
+    await waitFor(ready);
+    await evaluate('window.decline = true;' + approve);
+    await waitFor('document.getElementById("quote-title").textContent === "Payment cancelled"');
+    assert.equal(await evaluate(marker), null);
+    await evaluate('window.decline = false;' + click + ';' + click);
+    await waitFor(ready);
+    assert.equal(await evaluate(marker), null);
+    await evaluate(approve);
     await waitFor('typeof window.finishWallet === "function"');
+    assert.equal(await evaluate('document.getElementById("quote-title").textContent'), 'Review in your wallet');
+    assert.equal(await evaluate(marker), 'pending');
     assert.equal(await evaluate('localStorage.getItem("fixture-sends")'), '1');
     await evaluate('window.finishWallet()');
-    await waitFor('document.getElementById("await-title").textContent.startsWith("Payment seen")');
+    await waitFor('document.getElementById("await-title").textContent.startsWith("Payment submitted")');
     signedIn = false;
     await call('Page.reload');
     await waitFor('document.getElementById("await-sign")?.hidden === false');
@@ -150,6 +201,8 @@ test('checkout reload checks a known signature or an interrupted wallet without 
     await call('Page.navigate', { url: origin + '/pricing?order=' + interrupted.id });
     await waitFor(state('quote'));
     await evaluate(click);
+    await waitFor(ready);
+    await evaluate(approve);
     await waitFor('localStorage.getItem("fixture-sends") === "2"');
     const previousDocument = await evaluate('performance.timeOrigin');
     await call('Page.reload');
@@ -158,7 +211,7 @@ test('checkout reload checks a known signature or an interrupted wallet without 
     assert.equal(calls.at(-1).id, interrupted.id);
     assert.equal(calls.at(-1).signature, undefined);
     assert.equal(await evaluate('localStorage.getItem("fixture-sends")'), '2');
-    assert.equal(calls.filter(call => call.action === 'blockhash').length, 2);
+    assert.equal(calls.filter(call => call.action === 'blockhash').length, 5);
   } finally {
     await chrome.stop();
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

@@ -5,13 +5,16 @@ import { Transaction } from '@solana/web3.js';
 import { openWalletPicker } from './wallet-picker';
 import { WALLET_PUBLIC_EVENT, readWalletPublic, walletHealthProvider } from '@/lib/proof/wallet-connect.mjs';
 import { connectedRevoke } from '@/lib/proof/wallet.mjs';
+import { approveWalletTransaction } from '@/lib/proof/wallet-transaction.mjs';
+import { providerAddress, readWalletSessionRevision } from '@/lib/proof/wallet-session-client.mjs';
 import { isSignature } from '@/lib/proof/scan-payment.mjs';
 import { knownIssuer } from '@/lib/proof/known-issuers.mjs';
 import { walletHealthReadPath, walletPageAddress, walletPageHref } from '@/lib/proof/wallet-health-query.mjs';
 import { countLabel } from '@/lib/proof/count-label.mjs';
-import { attentionCount, attentionHeadline, couldNotRead, emptySection, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, shownHoldings, walletHeroSummary, walletHeroTone } from '@/lib/proof/wallet-sections.mjs';
+import { attentionCount, attentionHeadline, couldNotRead, emptySection, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, shownHoldings, walletHeroSummary, walletHeroTone, walletShareSources } from '@/lib/proof/wallet-sections.mjs';
 import { COINGECKO_ATTRIBUTION } from '@/lib/proof/coingecko-onchain.mjs';
 import { ApiCaption, ShowApiButton, labelledStatus, partialPriceKey, useShowApi, walletPriceKey } from '@/lib/proof/api-sources.mjs';
+import { ShareCardLink } from './share-card-modal';
 import { Card, CardHead, Icon, Pill, RiskBar, type Tone } from './ui/pot';
 import look from './mint-quick-check.module.css';
 import styles from './wallet-health.module.css';
@@ -100,7 +103,8 @@ function approvalNeedsCheck(attempt?: RevokeAttempt) {
     (attempt?.status === 'finalized' && attempt.approval === 'unavailable');
 }
 
-function revokeStatusLabel({ status, approval }: RevokeAttempt) {
+function revokeStatusLabel({ status, approval, signature }: RevokeAttempt) {
+  if (!signature) return 'No transaction ID came back. Check your wallet activity before trying again.';
   if (status === 'pending') return 'Waiting for finalization.';
   if (status === 'unavailable') return 'Transaction status is temporarily unavailable.';
   if (status === 'failed') return 'The revoke transaction failed.';
@@ -151,10 +155,27 @@ export function ActiveApprovals({ delegates, checkedAt, known, onRevoke, attempt
       known ? <p>No active approvals found{asOf ? <> <time dateTime={checkedAt}>{asOf}</time></> : null}</p> : unknown}
     {attempts.length ? <ul className={styles.list} aria-label="Revoke transactions">{attempts.map(attempt => <li key={attempt.account} className="pot-row">
       <span role="status"><MonoAddress value={attempt.account} />{' '}{revokeStatusLabel(attempt)}{attempt.observedAt ? <> <time dateTime={attempt.observedAt}>{rentAsOf(attempt.observedAt)}</time></> : null}{attempt.error ? ' ' + attempt.error : ''}</span>
-      <div className={styles.rowActions}>
+      {attempt.signature ? <div className={styles.rowActions}>
         <a className="pot-link" href={'https://solscan.io/tx/' + attempt.signature} {...external}>View transaction</a>
         {approvalNeedsCheck(attempt) ? <button type="button" className="pot-btn pot-btn--sm" disabled={busy} onClick={() => onCheck?.(attempt)}>Check status</button> : null}
-      </div>
+      </div> : <form className={styles.form} onSubmit={event => {
+        event.preventDefault();
+        const input = event.currentTarget.elements.namedItem('signature') as HTMLInputElement;
+        const signature = input.value.trim();
+        if (!isSignature(signature)) {
+          input.setCustomValidity('Enter the transaction signature from your wallet activity.');
+          input.reportValidity();
+          return;
+        }
+        onCheck?.({ ...attempt, signature });
+      }}>
+        <label htmlFor={'revoke-signature-' + attempt.account}>Transaction signature from your wallet</label>
+        <div className={styles.row}>
+          <input id={'revoke-signature-' + attempt.account} name="signature" required maxLength={88} autoComplete="off" spellCheck={false}
+            onInput={event => event.currentTarget.setCustomValidity('')} />
+          <button type="submit" className="pot-btn pot-btn--sm" disabled={busy}>Check status</button>
+        </div>
+      </form>}
     </li>)}</ul> : null}
     {note ? <p role="status">{note}</p> : null}
   </Card>;
@@ -208,6 +229,11 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
   const [revokeAttempts, setRevokeAttempts] = useState<Record<string, RevokeAttempt>>({});
   const [checkingApproval, setCheckingApproval] = useState(false);
   const approvalLock = useRef(false);
+  const activeWallet = useRef('');
+  useEffect(() => {
+    activeWallet.current = address;
+    return () => { activeWallet.current = ''; };
+  }, [address]);
   const [offer, setOffer] = useState('');
   const [apiLabels, toggleApiLabels] = useShowApi();
   const showNote = (text: string) => setNote({ wallet: address, text });
@@ -261,7 +287,7 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
   async function readRevoke(attempt: RevokeAttempt) {
     const params = new URLSearchParams({ address: attempt.wallet, account: attempt.account, revoke: '1', signature: attempt.signature });
     try {
-      const response = await fetch('/api/wallet-health?' + params, { cache: 'no-store' });
+      const response = await fetch('/api/wallet-health?' + params, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
       const data = await response.json() as RevokeStatus;
       if (response.ok) {
         if (attempt.status !== 'finalized' || data.status === 'finalized') {
@@ -284,32 +310,62 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
   }
 
   async function revoke(row: Delegate) {
-    if (approvalLock.current || approvalNeedsCheck(revokeAttempts[address + ':' + row.account])) return;
+    if (busy || approvalLock.current || approvalNeedsCheck(revokeAttempts[address + ':' + row.account])) return;
     const provider = walletHealthProvider();
-    if (!provider || provider.publicKey !== address) { openWalletPicker(); showNote('Connect the owner wallet to sign this optional revoke.'); return; }
+    if (!provider || providerAddress(provider) !== address) {
+      openWalletPicker();
+      showNote('Connect the owner wallet to sign this optional revoke.');
+      return;
+    }
+    if (provider.canSend && !provider.canSend(address)) {
+      showNote('Connect a wallet that supports Solana transactions to remove this approval.');
+      openWalletPicker();
+      return;
+    }
+    const revision = readWalletSessionRevision();
+    const stillCurrent = () => activeWallet.current === address && provider === walletHealthProvider() &&
+      providerAddress(provider) === address && readWalletSessionRevision() === revision;
     approvalLock.current = true;
     setCheckingApproval(true);
-    setNote(null);
-    let requestedSignature = false;
+    showNote('Preparing the approval removal for review…');
     try {
-      const response = await fetch('/api/wallet-health?address=' + encodeURIComponent(address) + '&account=' + encodeURIComponent(row.account) + '&revoke=1', { cache: 'no-store' });
+      const response = await fetch('/api/wallet-health?address=' + encodeURIComponent(address) + '&account=' + encodeURIComponent(row.account) + '&revoke=1', {
+        cache: 'no-store', signal: AbortSignal.timeout(20_000),
+      });
       const data = await response.json() as { transaction?: string; error?: string };
-      if (!response.ok || !data.transaction) { showNote(data.error || 'source unavailable'); return; }
+      if (!response.ok || !data.transaction) { showNote(data.error || 'The revoke could not be prepared.'); return; }
       const bytes = Uint8Array.from(atob(data.transaction), char => char.charCodeAt(0));
       const tx = Transaction.from(bytes);
       if (!connectedRevoke(tx, address, row.account)) {
         showNote('This revoke does not match the approval.');
         return;
       }
-      requestedSignature = true;
-      const sent = await provider.signAndSendTransaction(tx);
-      if (!isSignature(sent?.signature)) { showNote('The wallet did not return a transaction signature. Check your wallet before trying again.'); return; }
-      const attempt: RevokeAttempt = { wallet: address, account: row.account, signature: sent.signature, status: 'pending' };
+      // Reading a wallet never requires loading the transaction review UI.
+      const { reviewWalletTransaction } = await import('@/components/wallet-review');
+      if (!stillCurrent()) { showNote('The selected wallet changed. Review the approval again.'); return; }
+      const signature = await reviewWalletTransaction({
+        transaction: tx, provider, stillCurrent,
+        intent: { kind: 'revoke', wallet: address, account: row.account, delegate: row.delegate },
+        onApprove: async (simulated, submit) => {
+          showNote('Review the approval removal in your wallet.');
+          const sent = await approveWalletTransaction({ transaction: tx, provider, simulated, submit, stillCurrent });
+          return sent.signature;
+        },
+      });
+      setNote(null);
+      const attempt: RevokeAttempt = { wallet: address, account: row.account, signature, status: 'pending' };
       saveRevokeAttempt(attempt);
       await readRevoke(attempt);
     } catch (error) {
-      showNote(requestedSignature ? 'The wallet did not return a transaction signature. Check your wallet before trying again.' :
-        error instanceof Error ? error.message : 'The revoke could not be prepared.');
+      const failure = error as { code?: number; uncertain?: boolean; signature?: string };
+      if (failure?.uncertain) {
+        setNote(null);
+        const signature = failure.signature && isSignature(failure.signature) ? failure.signature : '';
+        const attempt: RevokeAttempt = { wallet: address, account: row.account, signature, status: 'unavailable' };
+        saveRevokeAttempt(attempt);
+        if (signature) await readRevoke(attempt);
+      } else if (failure?.code === 4001) showNote('Approval removal cancelled. No transaction was sent.');
+      else showNote('No transaction was sent. Check the selected wallet and refresh your approvals.');
     } finally { approvalLock.current = false; setCheckingApproval(false); }
   }
 
@@ -318,6 +374,12 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
   const checks = briefing?.checks || [];
   const cardId = share && briefing?.shareCardId ? briefing.shareCardId : briefing?.cardId;
   const card = cardId ? '/api/wallet-health?id=' + cardId : '';
+  const shareSources = walletShareSources([...(shown?.holdings || []), ...(shown?.risky || [])]);
+  const shareCredits = shareSources.flatMap(source => source === 'CoinGecko'
+    ? [{ label: COINGECKO_ATTRIBUTION, href: 'https://www.coingecko.com/' + 'en' + '/api' }]
+    : source === 'GeckoTerminal'
+      ? [{ label: 'Data by GeckoTerminal', href: 'https://www.geckoterminal.com' }]
+      : []);
   const tokenName = (row: { symbol?: string; name?: string; mint: string }) => row.symbol || row.name || knownIssuer(row.mint)?.symbol || '';
   const tokenLabel = (row: { symbol?: string; name?: string; mint: string }) => tokenName(row) || (row.mint.slice(0, 4) + '…' + row.mint.slice(-4));
   const initials = (row: { symbol?: string; name?: string; mint: string }) => ((tokenName(row) || row.mint).replace(/[^A-Za-z0-9]/g, '').slice(0, 2) || row.mint.slice(0, 2)).toUpperCase();
@@ -365,6 +427,7 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
         <div className={styles.mastCopy}>
           <span className="pot-eyebrow">Wallet health</span>
           {address ? <CopyAddress value={address} /> : null}
+          {address && card ? <ShareCardLink mint={address} tokenName="Wallet health" label={toneWord} permalinkPath={walletPageHref(address)} imagePath={card} credits={shareCredits.length ? shareCredits : undefined}>Share receipt</ShareCardLink> : null}
         </div>
         <span className="pot-chip">Read-only</span>
       </div>
@@ -442,7 +505,7 @@ export default function WalletHealth({ pro = false }: { pro?: boolean }) {
       </section> : null}
       </div>
       {unread ? null : <div className={styles.sections}>
-      <ActiveApprovals delegates={briefing.delegates} checkedAt={briefing.checkedAt} known={emptySection(briefing, 'approvals').label !== 'Not checked'} onRevoke={row => void revoke(row)} attempts={Object.values(revokeAttempts).filter(attempt => attempt.wallet === address)} onCheck={attempt => void checkRevoke(attempt)} busy={checkingApproval} note={note?.wallet === address ? note.text : undefined} unknown={sectionLine('approvals')} />
+      <ActiveApprovals delegates={briefing.delegates} checkedAt={briefing.checkedAt} known={emptySection(briefing, 'approvals').label !== 'Not checked'} onRevoke={row => void revoke(row)} attempts={Object.values(revokeAttempts).filter(attempt => attempt.wallet === address)} onCheck={attempt => void checkRevoke(attempt)} busy={busy || checkingApproval} note={note?.wallet === address ? note.text : undefined} unknown={sectionLine('approvals')} />
       {visibleHoldings.length ? <Card>
         <CardHead title="Holdings" aside={<Pill tone="idle" label={countLabel(visibleHoldings.length, 'holding', 'holdings')} />} />
         {visibleHoldings.some(row => row.pricesUnread === 'prices not read' && !row.usdText) ? <p className="pot-cell__note">unpriced tokens ({visibleHoldings.filter(row => row.pricesUnread === 'prices not read' && !row.usdText).length})</p> : null}

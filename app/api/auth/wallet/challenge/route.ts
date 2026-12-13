@@ -48,6 +48,9 @@ export async function POST(request: Request) {
     } else if (purpose === 'link') {
       const account = await accountFromSession(await session(request));
       if (!account?.id) return fail({ status: 401, code: 'purpose' });
+      if (await tokenWalletHasPurchases(store, account.id, address)) {
+        return Response.json({ error: 'wallet-has-purchases', message: WALLET_HAS_PURCHASES }, { status: 400, headers });
+      }
       accountId = account.id;
       handle = account.xHandle || '';
     }

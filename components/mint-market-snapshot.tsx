@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { demoCapacityMessage } from '@/lib/proof/scanner-summary.mjs';
-import { shownPoolLiquidity } from '@/lib/proof/mint-market-snapshot.mjs';
+import { shownPoolLiquidity } from '@/lib/proof/shown-pool-liquidity.mjs';
 import { formatTokenPrice } from '@/lib/proof/readout.mjs';
 import styles from './mint-quick-check.module.css';
 
@@ -27,8 +27,9 @@ export type Snapshot = {
     href?: string;
     slot?: number | null;
     unavailable?: 'source unavailable';
-    ladder?: { burned: string; locked: string; wallets: string };
-    bars?: { pct: number; emphasis?: boolean }[];
+    poolSupply?: string;
+    ladder?: { burned: string; locked: string; wallets: string; largest: string; walletCount: number };
+    bars?: { pct: number; emphasis?: boolean; label?: string }[];
   };
   identity?: PoolIdentity | null;
 };
@@ -166,7 +167,7 @@ export default function MintMarketSnapshot({ mint, pool, auto = false, onComplet
           : market.lp?.unavailable ? <p>LP lock: source unavailable. {market.lp.reason}</p>
           : market.lp?.status === 'withdrawn' ? <p>Liquidity withdrawn. {market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noreferrer">Evidence ↗</a></> : null}</p>
           : market.lp?.status === 'not-verified' ? <p>{market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noreferrer">Pool ↗</a></> : null}</p>
-          : market.lp ? <p>LP {market.lp.status}. {market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noreferrer">Evidence ↗</a></> : null}{market.lp.slot ? <small> · Finalized slot {market.lp.slot.toLocaleString('en-US')}</small> : null}</p>
+          : market.lp ? <p>{market.lp.reason}{market.lp.href ? <> <a href={market.lp.href} target="_blank" rel="noreferrer">Evidence ↗</a></> : null}{market.lp.slot ? <small> · Finalized slot {market.lp.slot.toLocaleString('en-US')}</small> : null}</p>
           : null}
       </>}
     </div>

@@ -411,15 +411,13 @@ export async function tokenWalletHasPurchases(store: ReturnType<typeof getStore>
   return !(await accountHasPurchases(store, tokenAccountId));
 }
 
-export async function retargetSession(fromId: string, toId: string) {
+/** Move the current account's sessions in one statement instead of reading every session row. */
+export async function retargetSession(fromId: string, toId: string, _request?: Request) {
   if (!fromId || fromId === toId) return;
-  const store = getStore();
-  const rows = await store.all('SELECT key, value_json FROM system_state WHERE key>=? AND key<?', 'session:', 'session;');
-  for (const row of rows) {
-    let value: { accountId?: string } | null = null;
-    try { value = JSON.parse(row.value_json); } catch { value = null; }
-    if (value?.accountId === fromId) await store.putState(row.key, { ...value, accountId: toId });
-  }
+  await getStore().run(
+    `UPDATE system_state SET value_json=json_set(value_json,'$.accountId',?)
+     WHERE key>='session:' AND key<'session;' AND json_extract(value_json,'$.accountId')=?`,
+    toId, fromId);
 }
 
 export async function issueLinkToken(store: ReturnType<typeof getStore>, accountId: string, now = Date.now()) {

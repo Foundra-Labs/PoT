@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiCaption, ShowApiButton, cellProvider, figureKeyForCell, hideMeasured, labelledStatus, measuredValue } from '@/lib/proof/api-sources.mjs';
 import { uniqueCreditLabels } from '@/lib/proof/mint-header.mjs';
-import { COINGECKO_CREDIT, GECKOTERMINAL_CREDIT } from '@/lib/proof/token-info.mjs';
+import { COINGECKO_CREDIT, DATA_VIA_COINGECKO_GT, GECKOTERMINAL_CREDIT, POWERED_BY_COINGECKO } from '@/lib/proof/token-info.mjs';
 import { ShareCardLink } from './share-card-modal';
 import { Card, CardHead, Credit, Gauge, Icon, Pill, RiskBar, type Tone } from './ui/pot';
 import { clusterAsOfLabel } from '@/lib/proof/holder-cluster.mjs';
@@ -13,11 +13,11 @@ import styles from './mint-quick-check.module.css';
 type Figure = { label: string; value: string; href?: string | null; credit?: string | null; api?: string | null; source?: string; asOf?: string | null; captionAsOf?: string | null; warning?: { tone: string; label: string } | null; figureKey?: string | null; provider?: string | null; readStatus?: string | null };
 type Ladder = { burned: string; locked: string; wallets: string };
 type Cell = { id: string; label: string; value: string | null; href: string | null; reason: string | null; api: string | null; expected?: boolean; alert?: boolean; watch?: boolean; status?: string | null; ladder?: Ladder | null; onChain?: boolean; thirdParty?: boolean; gap?: string | null };
-type Strip = { kind: 'lp'; bars: { pct: number; emphasis?: boolean }[] } | { kind: 'launch'; counts: number[] } | null;
+type Strip = { kind: 'lp'; bars: { pct: number; emphasis?: boolean; label?: string }[] } | { kind: 'launch'; counts: number[] } | null;
 type Split = { wallets: number; programs: number } | null;
 type Reason = { title: string; href?: string | null; links?: string[] | null; asOf?: string | null; unavailable?: string | null; tone?: string; proof?: string; thirdParty?: string };
 type Score = { score: number; details: Record<string, number>; api?: string | null; attribution?: string | null; sourceUrl?: string | null; provider?: string | null; fetchedAt?: string | null };
-type HeaderLink = { kind: string; label: string; href: string };
+type HeaderLink = { kind: string; label: string; href: string; declared?: boolean; checkedAt?: string };
 type HeaderFact = { id: string; label: string; value: string };
 type Header = {
   name: string | null; symbol: string | null; imageUrl: string | null; initials: string | null;
@@ -38,13 +38,15 @@ function lpWord(value: string | null) {
   if (!value) return null;
   if (/liquidity positions are nfts|concentrated-liquidity pool/i.test(value)) return 'Concentrated-liquidity pool (NFT positions)';
   if (/not checked/i.test(value)) return 'Not checked';
-  if (value === 'burned' || value === 'locked' || value === 'withdrawable' || value === 'withdrawn') return value.slice(0, 1).toUpperCase() + value.slice(1);
+  if (value === 'withdrawable') return 'Wallet-held LP shares';
+  if (value === 'burned') return 'Burned or reserved';
+  if (value === 'locked' || value === 'withdrawn') return value.slice(0, 1).toUpperCase() + value.slice(1);
   return value;
 }
 
 function LpLadder({ ladder, tone }: { ladder?: Ladder | null; tone: Tone }) {
   const tiles = [
-    ['Burned', ladder?.burned],
+    ['Burned or reserved', ladder?.burned],
     ['Locked', ladder?.locked],
     ['Wallets', ladder?.wallets],
   ] as const;
@@ -64,12 +66,13 @@ function HeroStrip({ strip }: { strip: Strip; tone: Tone }) {
   if (!bars.length) return null;
   const lead = bars.find(bar => bar.emphasis) || bars[0];
   const rest = Math.max(0, 100 - lead.pct);
+  const share = lead.label || lead.pct + '%';
   return <div>
-    <div className="pot-track" role="img" aria-label={'Largest LP holder ' + lead.pct + ' percent'}>
+    <div className="pot-track" role="img" aria-label={'Largest LP wallet holds ' + share + ' of the pool shares'}>
       <i data-emphasis="true" style={{ flex: Math.max(lead.pct, 0.01) }} />
       {rest > 0 ? <i style={{ flex: rest }} /> : null}
     </div>
-    <div className="pot-barstrip__key"><span style={{ color: 'var(--tone)' }}>{lead.pct}%</span><span>Largest LP holder</span></div>
+    <div className="pot-barstrip__key"><span style={{ color: 'var(--tone)' }}>{share}</span><span>Largest LP wallet</span></div>
   </div>;
 }
 
@@ -158,10 +161,14 @@ function creditHref(credit: string) {
 function ChangeMark({ value }: { value: string }) {
   const negative = value.startsWith('-');
   const positive = value.startsWith('+');
-  return <span className={'pot-delta' + (negative ? ' pot-down' : positive ? ' pot-up' : '')}>
+  return <span className={'pot-delta' + (negative ? ' pot-down' : positive ? ' pot-up' : '') + ' pot-delta--kpi'}>
     {negative ? downIcon : positive ? upIcon : <Icon name="idle" />}
-    {value} <span style={{ color: 'var(--pot-text-3)', fontWeight: 500 }}>24h</span>
+    {value}
   </span>;
+}
+
+function linkRank(kind: string) {
+  return kind === 'x' ? 0 : kind === 'website' ? 1 : kind === 'telegram' ? 2 : kind === 'discord' ? 3 : 4;
 }
 
 function chip(kind: string) {
@@ -174,8 +181,25 @@ function figureText(figure: Figure) {
   return figure.value;
 }
 
+export function GtScoreCard({ gt, labelsOn = false }: { gt: Score | null; labelsOn?: boolean }) {
+  if (!gt) return null;
+  return <Card>
+    <figure className="pot-stack" data-cg-figure="GeckoTerminal trust score" data-api-label={gt.api || undefined}>
+      <CardHead title="GeckoTerminal trust score" aside={<b className="num">{gt.score}</b>} />
+      <ApiCaption on={labelsOn} figureKey="gtScore" provider={gt.provider || (gt.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko')} asOf={gt.fetchedAt} />
+      <figcaption className="pot-cell__note">0–100. <a href={gt.sourceUrl || 'https://www.coingecko.com/en/api'} {...external}>{gt.attribution || 'Data by CoinGecko API'}</a></figcaption>
+      <p className="pot-cg-cite"><a href="https://www.coingecko.com/en/api" {...external}>{POWERED_BY_COINGECKO}</a>{gt.attribution === GECKOTERMINAL_CREDIT || gt.provider === 'GeckoTerminal' ? <> · <a href="https://www.geckoterminal.com" {...external}>{DATA_VIA_COINGECKO_GT}</a></> : null}</p>
+      <div className="pot-stack">{Object.entries(gt.details).map(([key, value]) => <div key={key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,7.5rem) minmax(0,1fr) auto', gap: 8, alignItems: 'center' }} aria-label={key + ' ' + value}>
+        <span className="pot-cell__note">{key}</span>
+        <span style={{ display: 'block', height: 6, borderRadius: 99, background: 'var(--pot-surface-3)', overflow: 'hidden' }}><i style={{ display: 'block', height: '100%', width: Math.max(0, Math.min(100, value)) + '%', background: 'var(--pot-brand-500)' }} /></span>
+        <span className="pot-cell__note">{value} / 100<ApiCaption on={labelsOn} figureKey="gtScore" provider={gt.provider || (gt.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko')} asOf={gt.fetchedAt} /></span>
+      </div>)}</div>
+    </figure>
+  </Card>;
+}
+
 export default function TokenFirstLook({
-  mint = '', name, symbol, imageUrl, initials, figures, headline, verdictTone, verdictLabel, hideSentence = false, reasons, advice, cells, apiOn, onToggle, disagreements, gt, header, hero, strip = null, split = null, checkedAt, labelsOn = false, onLabelsToggle, coverage = [],
+  mint = '', name, symbol, imageUrl, initials, figures, headline, verdictTone, verdictLabel, hideSentence = false, reasons, advice, cells, apiOn, onToggle, disagreements, gt, header, hero, strip = null, split = null, checkedAt, labelsOn = false, onLabelsToggle, coverage = [], lower = null, spotlight = null, chart = null,
 }: {
   mint?: string; name: string; symbol: string; imageUrl: string | null; initials: string;
   figures: Figure[]; headline: string; verdictTone: Tone; verdictLabel: string; hideSentence?: boolean; reasons: Reason[]; advice: string;
@@ -188,6 +212,9 @@ export default function TokenFirstLook({
   split?: Split;
   checkedAt?: string | null;
   coverage?: string[];
+  lower?: ReactNode;
+  spotlight?: ReactNode;
+  chart?: ReactNode;
 }) {
   const [copied, setCopied] = useState('');
   const [openWhy, setOpenWhy] = useState('');
@@ -241,7 +268,7 @@ export default function TokenFirstLook({
   const heroTitle = hero?.title || (typeof headline === 'string' ? headline.split(' · ')[0] : headline);
   const figure = hero?.value || '';
   const largest = ordered.find(item => item.id === 'largest');
-  const visible = ordered.filter(item => item.id !== 'largest');
+  const visible = ordered.filter(item => item.id !== 'largest' && item.id !== 'holders');
   async function copy(value: string, id: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -261,12 +288,16 @@ export default function TokenFirstLook({
     .map(label => ({ label, href: creditHref(label) }));
   const caption = (figure: Figure) => <ApiCaption on={labelsOn} figureKey={figure.figureKey} provider={figure.provider} asOf={figure.captionAsOf || figure.asOf} status={figure.readStatus} />;
   const kpiCount = stats.length + (price?.value ? 1 : 0) + (change?.value ? 1 : 0) + (gt ? 1 : 0);
+  const marketCited = figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) || Boolean(gt);
+  const gtCited = figures.some(row => row.credit === GECKOTERMINAL_CREDIT) || gt?.attribution === GECKOTERMINAL_CREDIT || gt?.provider === 'GeckoTerminal';
+  const declaredLinks = (header?.links || []).filter(link => link.declared && (link.kind === 'x' || link.kind === 'website' || link.kind === 'telegram' || link.kind === 'discord'));
+  const declaredStamp = declaredLinks.find(link => link.checkedAt)?.checkedAt?.slice(0, 16).replace('T', ' ') ;
   return <div className={styles.firstLook + ' pot-stack pot-terminal'} data-first-look="1">
     <Card className="pot-id pot-id--bar">
       <div className="pot-api-bar"><ShowApiButton on={labelsOn} onToggle={onLabelsToggle} /></div>
       <div className="pot-id__row">
         {shownImage ? <img className="pot-avatar" src={shownImage} alt="" width={56} height={56} /> : shownInitials ? <span className="pot-avatar" style={{ background: 'linear-gradient(135deg,#1A2E24,#2A4A38)', color: '#EEF4EF' }} aria-hidden="true">{shownInitials}</span> : null}
-        <div style={{ minWidth: 0 }}>
+        <div className="pot-id__copy">
           {shownName || shownSymbol ? <h2 className="pot-id__name">{shownName || shownSymbol}{shownName && shownSymbol && shownSymbol !== shownName ? <small>{shownSymbol}</small> : null}</h2> : null}
           {header?.address ? <div className="pot-mint pot-mono">
             <a href={header.address.href} {...external}>{header.address.text}</a>
@@ -275,10 +306,11 @@ export default function TokenFirstLook({
         </div>
       </div>
       {header?.links?.length || header?.address || mint ? <div className="pot-links">
-        {header?.links?.map(link => <a key={link.kind + link.href} className="pot-chip" href={link.href} {...external}>{chip(link.kind)}{link.label}<Icon name="external" /></a>)}
+        {[...(header?.links || [])].sort((a, b) => linkRank(a.kind) - linkRank(b.kind)).map(link => <a key={link.kind + link.href} className="pot-chip" href={link.href} {...external}>{chip(link.kind)}{link.label}<Icon name="external" /></a>)}
         {header?.address ? <a className="pot-chip" href={header.address.href} {...external}>Solscan<Icon name="external" /></a> : null}
-        {mint ? <ShareCardLink mint={mint} tokenName={shownName || shownSymbol || ''} label={verdictLabel} credits={shareCredits}>Share card</ShareCardLink> : null}
+        {mint ? <ShareCardLink mint={mint} tokenName={shownName || shownSymbol || ''} label={verdictLabel} credits={shareCredits}>Share receipt</ShareCardLink> : null}
       </div> : null}
+      {declaredLinks.length ? <p className="pot-cell__note pot-declared">Creator-declared socials{declaredStamp ? ' · as of ' + declaredStamp + ' UTC' : ''}</p> : null}
       {kpiCount > 0 ? <div className="pot-kpis">
       {price?.value || change?.value ? <div className="pot-price">
         {price?.value ? <div className="pot-stat"><span>Price</span><b className="num" data-cg-figure={price.source === 'coingecko' ? price.label : undefined} data-chain-figure={price.source === 'chain' ? price.label : undefined} data-api-label={price.api || undefined}>{hideMeasured(price.value, price.readStatus) ? figureText(price) : price.href ? <a href={price.href} {...external}>{price.value}</a> : price.value}</b>{caption(price)}</div> : null}
@@ -299,14 +331,15 @@ export default function TokenFirstLook({
         {gt ? <div className="pot-stat" data-cg-figure="GeckoTerminal trust score" data-api-label={gt.api || undefined}><span>Trust score</span><b className="num">{gt.score}</b></div> : null}
       </dl> : null}
       </div> : null}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      <div className="pot-credits">
         {sourceCredits.map(row => <Credit key={row.label}>{row.href ? <a href={row.href} {...external}>{row.label}</a> : row.label}</Credit>)}
       </div>
+      {marketCited ? <p className="pot-cg-cite"><a href="https://www.coingecko.com/en/api" {...external}>{POWERED_BY_COINGECKO}</a>{gtCited ? <> · <a href="https://www.geckoterminal.com" {...external}>{DATA_VIA_COINGECKO_GT}</a></> : null}</p> : null}
       {header?.notices?.length ? <p className="pot-cell__note">source unavailable</p> : null}
     </Card>
 
-    <div className="pot-cols pot-cols--7-5">
-      <Card tone={heroTone} raised className="pot-hero">
+    <div className={'pot-fold pot-cols pot-cols--7-5' + (spotlight ? ' pot-fold--spot' : '')}>
+      <Card tone={heroTone} raised className="pot-hero pot-fold__verdict">
         <span className="pot-eyebrow">Verdict{checked ? ' · checked ' + checked : ''}</span>
         <Pill tone={tone} label={verdictLabel} large />
         {hero?.value ? <div className="pot-hero__stat">
@@ -314,7 +347,6 @@ export default function TokenFirstLook({
           {hero.unit && hero.unit !== '%' ? <span className="pot-hero__unit">{hero.unit}</span> : null}
         </div> : heroTone === 'safe' ? <div className="pot-hero__clean" data-tone="safe"><Icon name="safe" /></div> : null}
         <h2 className="pot-hero__title">{heroTitle}</h2>
-        {topShare !== null ? <ConcentrationSvg percent={topShare} /> : null}
         {hero?.sentence && hero.sentence !== heroTitle && !(hideSentence && hero.sentence === headline) ? <p className="pot-hero__sentence">{hero.sentence}</p> : null}
         {reasons.length > 0 ? <ul className="pot-reasons">
           {reasons.slice(0, 3).map(reason => {
@@ -329,22 +361,22 @@ export default function TokenFirstLook({
             </li>;
           })}
         </ul> : null}
+        {topShare !== null ? <ConcentrationSvg percent={topShare} /> : null}
         <HeroStrip strip={strip} tone={heroTone} />
-        {advice || figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? <p className="pot-credit">{[...new Set(figures.map(row => row.credit).filter((credit): credit is string => credit === COINGECKO_CREDIT || credit === GECKOTERMINAL_CREDIT))].map((credit, index) => <span key={credit}>{index ? ' · ' : null}<a href={creditHref(credit)} {...external}>{credit}</a></span>)}{(figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? ' · ' : '') + 'Solana RPC' + (advice ? ' · ' + advice : '')}</p> : null}
+        {advice || figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? <p className="pot-credit">{marketCited ? <><a href="https://www.coingecko.com/en/api" {...external}>{POWERED_BY_COINGECKO}</a>{' · '}</> : null}{[...new Set(figures.map(row => row.credit).filter((credit): credit is string => credit === COINGECKO_CREDIT || credit === GECKOTERMINAL_CREDIT))].map((credit, index) => <span key={credit}>{index ? ' · ' : null}<a href={creditHref(credit)} {...external}>{credit}</a></span>)}{(figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? ' · ' : '') + 'Solana RPC' + (advice ? ' · ' + advice : '')}</p> : null}
       </Card>
-      <Card>
+      <Card className="pot-fold__risk">
         <CardHead title="Risk summary" icon="shield" aside={counts.red + counts.amber + counts.green > 0 ? <span className="pot-eyebrow">{counts.red + counts.amber + counts.green} checks</span> : null} />
         <RiskBar counts={{ risk: counts.red, watch: counts.amber, safe: counts.green, idle: Math.max(0, counts.grey - info) }} />
         <CheckMeter clean={counts.green} info={info} concern={counts.red} watch={counts.amber} unread={unreadChecks} />
-        {visible.length > 0 ? <details className="pot-checks">
-          <summary>Checks</summary>
-          <ul>
-            {visible.map(item => <li key={item.id}><b>{toneLabel(item)}</b><span>{item.label}</span></li>)}
-          </ul>
-        </details> : null}
+        {visible.length > 0 ? <ul className="pot-checks">
+          {visible.map(item => <li key={item.id}><b>{toneLabel(item)}</b><span>{item.label}</span></li>)}
+        </ul> : null}
       </Card>
+      {spotlight || chart ? <div className="pot-fold__left">{spotlight ? <div className="pot-fold__spot">{spotlight}</div> : null}{chart ? <div className="pot-fold__chart">{chart}</div> : null}</div> : null}
     </div>
 
+    <div className="pot-lower">
     <Card>
       <CardHead title="Safety checks" icon="shield" aside={<button ref={triggerRef} type="button" className="pot-btn pot-btn--sm" aria-pressed={apiOn} onClick={onToggle}>Sources</button>} />
       <div className="pot-safety pot-evidence" role="list" aria-label="Safety checks">
@@ -355,7 +387,7 @@ export default function TokenFirstLook({
           const word = toneLabel(item);
           const labelKey = item.id.startsWith('token2022') ? 'token2022' : item.id;
           const shownValue = item.id === 'lp' ? lpWord(item.value) : item.value;
-          const note = item.reason || lpUnreadNote(item) || (item.id === 'lp' && item.value && item.value !== shownValue ? item.value : null);
+          const note = item.reason || lpUnreadNote(item);
           const gaugeTone = item.id === 'top10' && item.onChain && largest && designTone(largest) === 'risk' ? 'risk' : tone;
           const pillLabel = item.thirdParty ? 'Info' : (item.id === 'top10' && gaugeTone === 'risk' ? 'Concern' : word);
           return <div key={item.id} role="listitem" className={'pot-cell pot-rise' + (wide ? ' pot-cell--wide is-wide' : '')} data-tone={item.id === 'top10' ? gaugeTone : tone} style={{ ['--i' as string]: String(Math.min(7, visible.indexOf(item))) }}>
@@ -395,19 +427,10 @@ export default function TokenFirstLook({
       </div>
       {coverageNotes.length ? <p className="pot-cell__note">Coverage. {coverageNotes.join(' ')}</p> : null}
     </Card>
+    {lower}
+    </div>
 
-    {gt ? <Card>
-      <figure className="pot-stack" data-cg-figure="GeckoTerminal trust score" data-api-label={gt.api || undefined}>
-        <CardHead title="GeckoTerminal trust score" aside={<b className="num">{gt.score}</b>} />
-        <ApiCaption on={labelsOn} figureKey="gtScore" provider={gt.provider || (gt.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko')} asOf={gt.fetchedAt} />
-        <figcaption className="pot-cell__note">0–100. <a href={gt.sourceUrl || 'https://www.coingecko.com/en/api'} {...external}>{gt.attribution || 'Data by CoinGecko API'}</a></figcaption>
-        <div className="pot-stack">{Object.entries(gt.details).map(([key, value]) => <div key={key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,7.5rem) minmax(0,1fr) auto', gap: 8, alignItems: 'center' }} aria-label={key + ' ' + value}>
-          <span className="pot-cell__note">{key}</span>
-          <span style={{ display: 'block', height: 6, borderRadius: 99, background: 'var(--pot-surface-3)', overflow: 'hidden' }}><i style={{ display: 'block', height: '100%', width: Math.max(0, Math.min(100, value)) + '%', background: 'var(--pot-brand-500)' }} /></span>
-          <span className="pot-cell__note">{value} / 100<ApiCaption on={labelsOn} figureKey="gtScore" provider={gt.provider || (gt.attribution === GECKOTERMINAL_CREDIT ? 'GeckoTerminal' : 'CoinGecko')} asOf={gt.fetchedAt} /></span>
-        </div>)}</div>
-      </figure>
-    </Card> : null}
+    {gt && !lower ? <GtScoreCard gt={gt} labelsOn={labelsOn} /> : null}
 
     {disagreements.length > 0 ? <Card>
       <CardHead title="What the project says vs the chain" />

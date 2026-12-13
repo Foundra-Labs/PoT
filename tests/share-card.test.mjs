@@ -39,15 +39,15 @@ test('the share card uses the real logo file and only the reading text', () => {
   const missed = renderMintShareCard({ facts: null, unavailable: true });
   assert.match(shareCardLines({ headline: 'Not enough evidence', reasons: [], unavailable: true }).join('\n'), /SOURCE UNAVAILABLE/);
   assert.equal(missed[0], 137);
-  const clean = mintShareLines({
+  const unverified = mintShareLines({
     facts: [{ title: 'No mint or freeze authority is set', alert: false, href: 'https://solscan.io/account/' + mint }],
     lp: { status: 'not-verified', reason: 'LP mint supply is not fully held by the incinerator.', href: 'https://solscan.io/account/' + mint },
     lpChecked: true,
   });
-  assert.match(clean.join('\n'), /NOTHING CONCERNING IN WHAT WE CHECKED/);
-  assert.equal(clean.join('\n').includes('NO MAJOR FLAGS'), false);
-  assert.equal(clean.some(line => line.includes('SOURCE UNAVAILABLE')), false);
-  assert.equal(clean.some(line => line.includes('LP NOT CHECKED')), false);
+  assert.match(unverified.join('\n'), /NOT ENOUGH EVIDENCE/);
+  assert.equal(unverified.join('\n').includes('NO MAJOR FLAGS'), false);
+  assert.equal(unverified.some(line => line.includes('SOURCE UNAVAILABLE')), false);
+  assert.equal(unverified.some(line => line.includes('LP NOT CHECKED')), true);
   const unchecked = mintShareLines({
     facts: [{ title: 'No mint or freeze authority is set', alert: false, href: 'https://solscan.io/account/' + mint }],
   });

@@ -131,3 +131,28 @@ test('a session read that finishes during payment approval cannot clear the page
   setWalletPaymentApproving(false);
   cleanup?.();
 });
+
+test('the nested signed-in identity restores the provider and a guest 401 clears it', async t => {
+  let status = 200;
+  const { wallet, document } = install(t, async url => {
+    assert.equal(url, '/api/account/me');
+    if (status !== 200) return Response.json({ signedIn: false }, { status });
+    return Response.json({ signedIn: true, identities: { wallets: [
+      { address: 'So11111111111111111111111111111111111111112', primary: true, signedIn: false },
+      { address, signedIn: true },
+    ] } });
+  });
+  const ui = harness(), cleanup = ui.mount();
+  await flush();
+  assert.equal(wallet.listenerCount(), 2);
+  status = 503;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  assert.equal(wallet.listenerCount(), 2, 'an unavailable account read is not a logout');
+  status = 401;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  assert.equal(wallet.listenerCount(), 0);
+  assert.equal(String(ui.render().key), '1');
+  cleanup?.();
+});

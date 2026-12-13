@@ -66,8 +66,8 @@ test('the share card markup copies the permalink, limits the X post to the name,
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
   const labelled = attr(html, 'label', /aria-labelledby="([^"]+)"/);
-  assert.match(html, new RegExp('id="' + labelled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*>' + name + ' share card<'));
-  assert.match(html, /alt="FSD Magic Cat share card, Some concerns"/);
+  assert.match(html, new RegExp('id="' + labelled.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*>' + name + ' share receipt<'));
+  assert.match(html, /alt="FSD Magic Cat share receipt, Some concerns"/);
   assert.equal(attr(html, 'image', /<img[^>]*src="([^"]+)"/), image);
   const x = new URL(attr(html, 'x', /href="(https:\/\/x\.com\/intent\/tweet[^"]*)"/));
   assert.equal(x.searchParams.get('url'), permalink);
@@ -102,7 +102,7 @@ test('without JavaScript the trigger is a link to the permalink and the dialog s
     mint, snapshot, tokenName: name, label: 'Some concerns',
   }));
   assert.equal(attr(html, 'href', /href="([^"]+)"/), '/receipt/' + mint + '?snapshot=' + snapshot);
-  assert.match(html, />Share card</);
+  assert.match(html, />Share receipt</);
   assert.doesNotMatch(html, /role="dialog"|<script/);
 });
 
@@ -138,7 +138,7 @@ test('a direct permalink visit is unchanged', async () => {
   assert.match(html, /href="https:\/\/www\.coingecko\.com\/en\/api"/);
   assert.match(html, /Data by CoinGecko API/);
   assert.match(html, new RegExp('href="/receipt/' + mint + '"'));
-  assert.match(html, />Share card</);
+  assert.match(html, />Share receipt</);
   assert.doesNotMatch(html, /role="dialog"|aria-modal|x\.com\/intent/);
   const datedHtml = renderToStaticMarkup(createElement(View, { model, snapshot }));
   assert.match(datedHtml, new RegExp('href="/receipt/' + mint + '\\?snapshot=' + snapshot + '"'));
@@ -314,8 +314,8 @@ createRoot(document.getElementById('root')).render(<ShareCardLink {...props} />)
       });
     })()`));
     assert.equal(opened.modal, 'true');
-    assert.equal(opened.heading, name + ' share card');
-    assert.equal(opened.alt, name + ' share card, Some concerns');
+    assert.equal(opened.heading, name + ' share receipt');
+    assert.equal(opened.alt, name + ' share receipt, Some concerns');
     assert.equal(opened.src, image);
     assert.equal(opened.url, permalink);
     assert.equal(opened.text, name);
