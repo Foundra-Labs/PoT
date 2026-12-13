@@ -3,6 +3,7 @@ import { loadPublicViewer } from '@/lib/proof/public-session.mjs';
 import { accountMenuHtml } from '@/lib/proof/account-page.mjs';
 import { loadAccountMe } from '@/lib/proof/account-request';
 import { AccountBehavior } from './account-behavior';
+import { PublicWalletPickerHost } from './wallet-picker';
 import { WalletSignIn } from './wallet-sign-in';
 import type { PublicViewer } from './public-session-header';
 import '@/app/account/account.css';
@@ -31,6 +32,7 @@ export default async function PublicProofShell({ badge, children, viewer, curren
     </header>
     <AccountBehavior />
     <WalletSignIn />
+    <PublicWalletPickerHost />
     <main className="pot-container">
       <div className="pot-page">
         {badge ? <p className="pot-sr">{badge}</p> : null}

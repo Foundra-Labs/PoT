@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createWalletSessionGuard, providerAddress, serializeWalletMutation, setWalletPaymentApproving, walletProviders } from '../lib/proof/wallet-session-client.mjs';
 
-const first = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2', second = 'So11111111111111111111111111111111111111112';
+const first = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV', second = 'So11111111111111111111111111111111111111112';
 const provider = address => Object.assign(new EventEmitter(), { publicKey: address ? { toString: () => address } : null });
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const next = () => new Promise(resolve => setImmediate(resolve));

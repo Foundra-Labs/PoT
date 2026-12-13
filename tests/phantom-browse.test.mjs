@@ -53,5 +53,5 @@ test('staging Phantom handoff cannot turn a saved credits checkout into producti
   assert.equal(current[0].address.includes('token'), false);
   assert.equal(decodeURIComponent(new URL(current[0].href).pathname.slice('/ul/browse/'.length)), current[0].address);
   assert.equal(decodeURIComponent(new URL(current[2].href).pathname.slice('/ul/v1/browse/'.length)), current[0].address);
-  assert.equal(staging, 'https://proof-of-touch-staging.foundra.workers.dev');
+  assert.equal(staging, 'https://staging.example.invalid');
 });

@@ -12,7 +12,7 @@ import { buildPricingTransaction } from '../lib/proof/pricing-payment.mjs';
 import { computeBudgetKind } from '../lib/proof/scan-payment.mjs';
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { pricingDocument } from '../lib/proof/pricing-page.mjs';
-const DEMO_RECEIVING_WALLET = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+const DEMO_RECEIVING_WALLET = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
 import { sqliteAdapter } from '../services/sqlite.mjs';
 import { STAGING_ORIGIN } from '../lib/proof/site-origins.mjs';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';

@@ -25,11 +25,11 @@
   --pot-brand-glow:     rgba(182, 215, 156, .14);
 
   /* ── Surfaces (green-tinted near-black, 4 steps of elevation) ── */
-  --pot-bg:             #090D0C;   /* page */
-  --pot-bg-raised:      #0D1311;   /* sticky bars, rails */
-  --pot-surface-1:      #111816;   /* cards */
-  --pot-surface-2:      #172019;   /* nested cells, inputs */
-  --pot-surface-3:      #1E2923;   /* hover, selected, toggles */
+  --pot-bg:             #080B0A;   /* page */
+  --pot-bg-raised:      #0E1311;   /* sticky bars, rails */
+  --pot-surface-1:      #0E1311;   /* cards */
+  --pot-surface-2:      #131A17;   /* nested cells, inputs */
+  --pot-surface-3:      #1A2420;   /* hover, selected, toggles */
   --pot-line:           rgba(236, 244, 238, .07);
   --pot-line-strong:    rgba(236, 244, 238, .14);
 
@@ -74,7 +74,7 @@
   --pot-gutter-lg: 32px;         /* at ≥ 1024 */
   --pot-card-pad: 16px;          /* 20 at ≥ 768 */
   --pot-stack: 12px;             /* gap between cards at 390; 16 at ≥ 768 */
-  --pot-container: 1200px;
+  --pot-container: 1320px;
   --pot-tap: 44px;               /* minimum touch target */
 
   /* ── Radius ── */

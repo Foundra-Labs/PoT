@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   if (Array.from(url.searchParams).length !== 1 || !isMintAddress(mint)) return reply('invalid', 400);
   try {
     const store = getStore();
-    await enforceRequestRate(store, request, 'live-launch-receipt', 4, Date.now(), 60_000, env);
+    await enforceRequestRate(store, request, 'live-launch-receipt', 20, Date.now(), 60_000, env);
     await enforceRequestRate(store, request, 'live-launch-receipt-day', ipDailyLimits['live-launch-receipt-day'], Date.now(), 86_400_000, env);
     const native = nativeMintReceipt(mint);
     if (native) return Response.json(native, { status: 200, headers });

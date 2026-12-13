@@ -24,7 +24,7 @@ function page(content:string,status:number){
   .facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.facts div{border:1px solid #3d5542;padding:.75rem;border-radius:8px}.facts dd{font-size:1.4rem}.facts .detail{font-size:.84rem;font-weight:400;color:#c4d4c6}summary{cursor:pointer;padding:.35rem 0}
   </style></head><body><main><nav><a href="/">Workspace hub</a></nav><header><span class="tag">PROOF OF TOUCH · SOLANA</span><h1>Daily Deep Scan</h1><p>A daily Solana market brief covering new pairs, notable launches, holder trends and account creation. A screened token report follows when a candidate qualifies.</p>${content}</main></body></html>`,{status,headers});
 }
-const fairbanks=(value:Date)=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Anchorage',month:'short',day:'numeric',
+const alaskaTime=(value:Date)=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Anchorage',month:'short',day:'numeric',
   hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(value);
 const countsLabel:Record<string,string>={anomaly:'Severe market anomaly',concern:'Reported risk concern',security:'Incomplete or stale security coverage',market:'Missing exact-pool market evidence',upstream:'Exact-pool provider unavailable'};
 function outcome(data:any){
@@ -101,7 +101,7 @@ async function serve(request:Request){
     const actions='<div class="actions">'+((!ready||!data.marketBrief?.conditions)&&!running?'<form method="post" action="'+path+'"><button type="submit">'+(retry?'Check again':ready?'Build market briefing':'Run today’s deep scan')+'</button></form>':'')+
       link(path,running?'Check report progress':'Reload saved report')+'</div>';
     const reset=nextDailyReset(data.day);
-    return page(`<p class="tag">${esc(data.day)} UTC · Next reset at midnight UTC${reset?', '+esc(fairbanks(reset))+' in Fairbanks':''}.</p>${running?'<p role="status">Today’s scan is already running. Check again shortly.</p>':''}${outcome(data)}${retry?'<p>Retry after '+utc(data.retryAt)+'.</p>':''}${actions}<p>For the verified dev wallet and active Pro passes. No scan credits are needed.</p></header>${briefing(data.marketBrief??data.lastOutcome?.marketBrief)}${ready?report(data.report):''}`,result.status);
+    return page(`<p class="tag">${esc(data.day)} UTC · Next reset at midnight UTC${reset?', '+esc(alaskaTime(reset))+' Alaska time':''}.</p>${running?'<p role="status">Today’s scan is already running. Check again shortly.</p>':''}${outcome(data)}${retry?'<p>Retry after '+utc(data.retryAt)+'.</p>':''}${actions}<p>For the verified dev wallet and active Pro passes. No scan credits are needed.</p></header>${briefing(data.marketBrief??data.lastOutcome?.marketBrief)}${ready?report(data.report):''}`,result.status);
   }catch{return page('<p role="alert">The daily report could not open. No scan credits were used.</p>'+link(path,'Reload daily report')+'</header>',503);}
 }
 export const GET=serve;

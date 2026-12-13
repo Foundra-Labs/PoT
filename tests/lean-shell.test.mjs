@@ -66,7 +66,7 @@ test('account and board refresh are not interval polls', () => {
 });
 
 test('staging origin defaults to the foundra workers host and can be overridden', () => {
-  assert.equal(STAGING_ORIGIN, 'https://proof-of-touch-staging.foundra.workers.dev');
+  assert.equal(STAGING_ORIGIN, 'https://staging.example.invalid');
   assert.equal(stagingOrigin({}), STAGING_ORIGIN);
   assert.equal(stagingOrigin({ POT_STAGING_ORIGIN: 'https://staging.example' }), 'https://staging.example');
   assert.equal(stagingOrigin({ POT_STAGING_ORIGIN: 'http://staging.example' }), '');

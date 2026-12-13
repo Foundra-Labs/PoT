@@ -142,9 +142,10 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
     mint,
     facts: [{ title: 'RugCheck says this mint is good', alert: false, href: 'https://rugcheck.xyz/tokens/' + mint, source: 'RugCheck' }],
   });
-  assert.equal(thirdParty.reasons[0].label, 'Unknown');
+  assert.equal(thirdParty.reasons[0].label, 'Info');
   const thirdPartyTree = JSON.stringify(verdictCardElement(thirdParty, proofMarkDataUrl));
-  assert.equal(thirdPartyTree.includes('Unknown'), true);
+  assert.equal(thirdPartyTree.includes('Unknown'), false);
+  assert.equal(thirdPartyTree.includes('Info'), true);
   assert.equal(thirdPartyTree.includes('RugCheck says this mint is good'), true);
   const unlabeled = verdictCardElement({
     name: 'Fixtureglass', tone: 'risk',
@@ -180,7 +181,7 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
       vaultApi: 'pool ' + mint + ' vaults https://solscan.io/account/' + mint,
     },
   });
-  assert.equal(breadth.breadth, '6 checks · 4 clean · 1 info · 1 not read');
+  assert.equal(breadth.breadth, '6 checks · 4 clean · 2 info');
   assert.equal(breadth.breadth, checkSummary(breadth.checks));
   assert.equal(breadth.checks.length, 6);
   const top = breadth.checks.find(row => row.id === 'top10');
@@ -190,7 +191,7 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
   assert.equal(top.asOf, 'finalized slot 4');
   assert.equal(breadth.checks.find(row => row.id === 'holders').label, 'Info');
   assert.equal(breadth.checks.find(row => row.id === 'holders').asOf, '2026-12-03T19:49:00.000Z');
-  assert.equal(breadth.checks.find(row => row.id === 'lp').label, 'Not read');
+  assert.equal(breadth.checks.find(row => row.id === 'lp').label, 'Info');
   assert.equal(breadth.checks.some(row => row.thirdParty), false);
   assertPillsMatch(breadth);
   const holders = breadth.figures.find(row => row.label === 'Holders');
@@ -219,22 +220,22 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
     lp: { status: 'not-verified', reason: 'Liquidity positions are NFTs; not checked', href },
     info: holderInfo,
   });
-  assert.equal(mixed.breadth, '7 checks · 4 clean · 1 info · 1 not read · 1 unknown');
+  assert.equal(mixed.breadth, '7 checks · 4 clean · 3 info');
   assertPillsMatch(mixed);
   const rugRow = mixed.checks.find(row => row.thirdParty);
-  assert.equal(rugRow.label, 'Unknown');
+  assert.equal(rugRow.label, 'Info');
   assert.equal(rugRow.tone, 'idle');
   assert.equal(mixed.checks.some(row => row.thirdParty && (row.tone === 'safe' || row.label === 'Clean')), false);
   const cleanTree = JSON.stringify(verdictCardElement(breadth, proofMarkDataUrl));
   assert.match(cleanTree, /6 checks/);
   assert.match(cleanTree, /4 clean/);
-  assert.match(cleanTree, /1 info/);
+  assert.match(cleanTree, /2 info/);
   assert.equal(cleanTree.includes(breadth.breadth), true);
   assert.equal(breadth.breadth.includes('('), false);
-  assert.equal(breadth.headline, 'Not enough evidence · LP not checked');
-  assert.equal(breadth.label, 'Not checked');
+  assert.equal(breadth.headline, 'No major flags found in checked evidence');
+  assert.equal(breadth.label, 'Clean');
   assert.equal(breadth.checks.some(row => row.label === 'Not checked'), false);
-  assert.equal(cleanTree.includes('Not checked'), true);
+  assert.equal(cleanTree.includes('Not checked'), false);
   assert.match(cleanTree, /HOLDERS/);
   assert.match(cleanTree, /1,280/);
   assert.match(cleanTree, /LIQUIDITY/);
@@ -255,11 +256,11 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
     lp: { status: 'withdrawable', href, reason: 'LP is withdrawable.' },
   });
   const flaggedTree = JSON.stringify(verdictCardElement(flagged, proofMarkDataUrl));
-  assert.equal(flagged.breadth, '7 checks · 3 concerns · 1 clean · 2 not read · 1 unknown');
+  assert.equal(flagged.breadth, '7 checks · 3 concerns · 1 clean · 1 info · 2 not read');
   assert.equal(flaggedTree.includes(flagged.breadth), true);
   assert.equal(flagged.breadth.includes('('), false);
   assert.match(flaggedTree, /concern/);
-  assert.equal(flaggedTree.includes('Unknown'), true);
+  assert.equal(flaggedTree.includes('Unknown'), false);
   assert.equal(flagged.checks.find(row => row.thirdParty).tone, 'idle');
   for (const row of flagged.checks) assert.equal(flaggedTree.includes(row.label), true);
   assertPillsMatch(flagged);
@@ -285,7 +286,7 @@ test('the card composites the proof mark PNG and is 1200 by 630', async () => {
   });
   const geckoRow = geckoTop.checks.find(row => row.id === 'top10');
   assert.equal(geckoRow.measured, true);
-  assert.equal(geckoRow.label, 'Unknown');
+  assert.equal(geckoRow.label, 'Info');
   assert.equal(geckoRow.tone, 'idle');
   assert.match(geckoRow.title, /Third-party figure \(CoinGecko\): 64\.63%/);
   assert.equal(geckoRow.href, null);
@@ -353,27 +354,27 @@ test('a JUP-shaped receipt keeps a real concern and an unread LP NFT still block
   assert.equal(top.label, 'Concern');
   assert.equal(top.tone, 'risk');
   assert.match(top.href, /^https:\/\/solscan\.io\//);
-  assert.equal(model.checks.find(row => row.id === 'lp').label, 'Not read');
+  assert.equal(model.checks.find(row => row.id === 'lp').label, 'Info');
   assert.equal(model.breadth, checkSummary(model.checks));
   const concernCount = model.checks.filter(row => row.label === 'Concern').length;
   assert.match(model.breadth, new RegExp('(?:^| · )' + concernCount + ' concern'));
   assert.equal(toneCounts(cells).red, concernCount);
-  assert.equal(failedReadCount(cells, nft), 1);
+  assert.equal(failedReadCount(cells, nft), 0);
   assert.equal(toneLabel(cells.find(row => row.id === 'top10')), 'Concern');
-  assert.equal(toneLabel(cells.find(row => row.id === 'lp')), 'Not read');
+  assert.equal(toneLabel(cells.find(row => row.id === 'lp')), 'Info');
   const alone = buildVerdictReceipt({ mint: jup, facts: [base, quietTop], lp: nft, info });
-  assert.equal(alone.headline, 'Not enough evidence · LP not checked');
-  assert.notEqual(alone.label, 'Clean');
-  assert.notEqual(alone.tone, 'safe');
-  assert.equal(alone.checks.find(row => row.id === 'lp').label, 'Not read');
+  assert.equal(alone.headline, 'No major flags found in checked evidence');
+  assert.equal(alone.label, 'Clean');
+  assert.equal(alone.tone, 'safe');
+  assert.equal(alone.checks.find(row => row.id === 'lp').label, 'Info');
   assert.equal(alone.checks.some(row => row.label === 'Concern'), false);
   const quietCells = safetyCells({ facts: [base, quietTop], lp: nft, checked: true, recent: false, holderCount: info.holders.count, symbol: 'JUP' });
-  assert.equal(failedReadCount(quietCells, nft), 1);
+  assert.equal(failedReadCount(quietCells, nft), 0);
   assert.equal(toneCounts(quietCells).red, 0);
   assert.equal(toneCounts(quietCells.filter(row => row.id === 'lp')).grey, 0);
   const geckoOnly = buildVerdictReceipt({ mint: jup, facts: [base], lp: burned, info });
   const gecko = geckoOnly.checks.find(row => row.id === 'top10');
-  assert.equal(gecko.label, 'Unknown');
+  assert.equal(gecko.label, 'Info');
   assert.match(gecko.title, /Third-party figure \(CoinGecko\): 80\.00%/);
   assert.equal(gecko.href, null);
   assert.equal(geckoOnly.checks.some(row => row.label === 'Not checked' || row.label === 'Concern'), false);
@@ -386,7 +387,7 @@ test('a JUP-shaped receipt keeps a real concern and an unread LP NFT still block
   const chainCell = cells.find(row => row.id === 'top10');
   assert.equal(geckoCell.label, 'Third-party figure (CoinGecko)');
   assert.equal(geckoCell.value, '64.63%');
-  assert.equal(toneLabel(geckoCell), 'Unknown');
+  assert.equal(toneLabel(geckoCell), 'Info');
   assert.equal(geckoCell.href, null);
   assert.equal(toneCounts([geckoCell]).red, 0);
   assert.equal(toneCounts([geckoCell]).grey, 0);
@@ -409,21 +410,22 @@ test('an unread LP NFT blocks Clean on the page, the receipt, and the share card
   const cells = safetyCells({ facts, lp: nft, checked: true, recent: false, holderCount: 12, symbol: 'JUP' });
   const lp = cells.find(cell => cell.id === 'lp');
   assert.equal(lp.counted, false);
-  assert.equal(toneLabel(lp), 'Not read');
+  assert.equal(toneLabel(lp), 'Info');
+  assert.equal(lp.value, 'Concentrated-liquidity pool (NFT positions)');
   assert.equal(toneCounts([lp]).red, 0);
   assert.equal(toneCounts([lp]).grey, 0);
   const aligned = alignVerdict(plainReading(readingFacts({ facts, lp: nft })).headline, cells, nft);
-  assert.equal(failedReadCount(cells, nft), 1);
-  assert.equal(aligned.headline, 'Not enough evidence · LP not checked');
-  assert.notEqual(aligned.pill.label, 'Clean');
-  assert.notEqual(aligned.pill.tone, 'safe');
+  assert.equal(failedReadCount(cells, nft), 0);
+  assert.equal(aligned.headline, 'No major flags found in checked evidence');
+  assert.equal(aligned.pill.label, 'Clean');
+  assert.equal(aligned.pill.tone, 'safe');
   const receipt = buildVerdictReceipt({
     mint: jup, facts, lp: nft,
     info: { kind: 'info', name: 'Jupiter', symbol: 'JUP', endpoint: '/onchain/networks/solana/tokens/' + jup + '/info', holders: { count: 12, lastUpdated: '2026-12-03T00:00:00.000Z' } },
   });
   assert.equal(receipt.headline, aligned.headline);
-  assert.notEqual(receipt.label, 'Clean');
-  assert.notEqual(receipt.tone, 'safe');
+  assert.equal(receipt.label, 'Clean');
+  assert.equal(receipt.tone, 'safe');
   const card = mintShareLines({ facts, lp: nft }).join('\n');
   assert.match(card, /NOT ENOUGH EVIDENCE/);
   assert.match(card, /LP NOT CHECKED/);

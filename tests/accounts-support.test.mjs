@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test, { after } from 'node:test';
 import { encode58 } from '../lib/proof/core.mjs';
-const dev = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+const dev = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
 const alice = 'So11111111111111111111111111111111111111112';
 const bob = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const linked = encode58(Uint8Array.from({ length: 32 }, (_, index) => index + 1));

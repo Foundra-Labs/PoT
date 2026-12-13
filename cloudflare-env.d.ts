@@ -41,7 +41,7 @@ declare namespace Cloudflare {
     POT_SOURCE_URL?: string;
     POT_SOURCE_COMMIT?: string;
     POT_STAGING_GATE?: string;
-    /** Optional override of the staging https origin. Defaults to proof-of-touch-staging.foundra.workers.dev. */
+    /** Optional override of the staging https origin. Defaults to staging.example.invalid. */
     POT_STAGING_ORIGIN?: string;
     /** Exactly "1" gives each visitor a few free health checks per day, under a site-wide ceiling. */
     POT_PROMO_FREE_SCANS?: string;

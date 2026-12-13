@@ -17,13 +17,13 @@ import { demoCapacityMessage, launchIsRecent, launchWindowModel, plainReading, R
 import { mintFromQuery } from '@/lib/proof/token-search.mjs';
 import { lpIsChecked } from '@/lib/proof/lp-checked.mjs';
 import { ageLabel, presentHero } from '@/lib/proof/readout.mjs';
-import { alignVerdict, identityFigures, safetyCells, sourceDisagreements, verdictPresentation } from '@/lib/proof/token-page.mjs';
+import { alignVerdict, developerHoldingFromInfo, identityFigures, safetyCells, sourceDisagreements, uiSupply, verdictPresentation } from '@/lib/proof/token-page.mjs';
 import { COINGECKO_CREDIT, GECKOTERMINAL_CREDIT } from '@/lib/proof/token-info.mjs';
 import { clusterAsOfLabel } from '@/lib/proof/holder-cluster.mjs';
-import { isMintAddress, mintQuickSearchUrl, verdictReceiptMint, visibleMintFact } from '@/lib/proof/mint-quick-check.mjs';
+import { coverageWithLp, isMintAddress, mintQuickSearchUrl, verdictReceiptMint, visibleMintFact } from '@/lib/proof/mint-quick-check.mjs';
 import { mintHeader } from '@/lib/proof/mint-header.mjs';
 import { shillTiming } from '@/lib/proof/shill-timing.mjs';
-import { exampleReading } from '@/lib/proof/example-reading.mjs';
+import { exampleReading, showSavedExample } from '@/lib/proof/example-reading.mjs';
 import styles from './mint-quick-check.module.css';
 
 type Fact = { id?: string; alert: boolean; level?: string; title: string; detail: string; source: string; href: string; links?: string[]; asOf?: string; slot: number | null; api?: string };
@@ -149,7 +149,7 @@ type TokenInfo = {
   attribution?: string; sourceUrl?: string; tier?: string; plan?: string; gtVerified?: boolean;
   twitterHandle?: string | null; website?: string | null; telegram?: string | null; discord?: string | null;
   launchpad?: { completedAt?: string | null } | null;
-  mintAuthority: 'yes' | 'no' | null; freezeAuthority: 'yes' | 'no' | null; developerHolding: number | null;
+  mintAuthority: 'yes' | 'no' | null; freezeAuthority: 'yes' | 'no' | null; developerHolding: number | null; developerAddress?: string | null;
 };
 type HolderRow = { address: string; owner: string; percent: number; type: string; display: string | null; href: string };
 type SearchHit = { mint: string; pool: string; name: string; symbol: string; liquidityUsd: number; poolCreatedAt: string; listed?: boolean };
@@ -186,6 +186,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
     slotBuys?: number[] | null;
   } | null>(null);
   const [example, setExample] = useState<ReturnType<typeof exampleReading>>(null);
+  const [trending, setTrending] = useState<'pending' | 'ready' | 'unavailable'>('pending');
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [depthOpen, setDepthOpen] = useState(false);
   const updateMarket = useCallback((value: Snapshot | null, identity: PoolIdentity | null = null, partials: PoolPartial[] = []) => {
@@ -197,6 +198,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
   const updateSocial = useCallback((value: Mentions | null) => { setSocial(value); setSocialDone(true); }, []);
   const completeLaunch = useCallback(() => setLaunchDone(true), []);
   const active = featured && Boolean(checkedMint);
+  const savedExample = featured && !active ? showSavedExample(example, trending) : null;
   const receiptMint = verdictReceiptMint(checkedMint, initialMint, receiptCleared);
   const sourcesReading = busy || !marketDone || !launchDone;
   const resultsHeading = useRef<HTMLHeadingElement | null>(null);
@@ -395,9 +397,13 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
       const data: unknown = await response.json();
       if (controller.signal.aborted || !response.ok || !data || typeof data !== 'object') return;
       const body = data as Partial<Explanation>;
-      if ((body.source !== 'grok' && body.source !== 'template') || !Array.isArray(body.sentences)) return;
+      if (response.status === 429 || (body.source !== 'grok' && body.source !== 'template') || !Array.isArray(body.sentences) || body.sentences.length === 0) {
+        setExplanation(null);
+        return;
+      }
       const sentences = body.sentences.filter(row => row && typeof row.text === 'string' && Array.isArray(row.factIds) &&
         row.factIds.every(id => typeof id === 'string'));
+      if (!sentences.length) { setExplanation(null); return; }
       setExplanation({ source: body.source, sentences, facts: Array.isArray(body.facts) ? body.facts : [] });
     }).catch(() => { if (!controller.signal.aborted) setExplanation(null); });
     return () => controller.abort();
@@ -420,19 +426,21 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
     topShareHref: info?.sourceUrl || null,
     topShareApi: info ? info.endpoint + ' · fetched ' + info.fetchedAt + ' · cache age ' + info.cacheAgeSec + 's' : null,
     recent: bundle?.createdAt ? launchIsRecent(bundle.createdAt) : false,
-    holding: creatorHold,
+    holding: creatorHold?.amountText
+      ? { ...creatorHold, supplyUi: uiSupply(result?.account?.supply, result?.account?.decimals) }
+      : developerHoldingFromInfo(info),
     launch: bundle?.createdAt ? { recent: launchIsRecent(bundle.createdAt), title: bundle.title, href: bundle.href, createdAt: bundle.createdAt, alert: bundle.alert === true } : null,
   });
   const aligned = result ? alignVerdict(reading.headline, cells, market?.lp, { countLp: marketDone, unreadPool: poolPartials.length > 0, partials: poolPartials }) : null;
   const shownHeadline = aligned ? aligned.headline : busy ? 'Reading finalized Solana data…' : accountMissing ? 'No account was found' : 'Mint finding unavailable';
   const shownVerdict = aligned ? aligned.pill : verdictPresentation(shownHeadline);
-  const hero = aligned ? presentHero(reading.heroFigure, aligned.headline, aligned.failedCount) : null;
+  const hero = aligned ? (aligned.hero || presentHero(reading.heroFigure, aligned.headline, aligned.failedCount)) : null;
   const strip = heroStrip(market?.lp, receipt);
   const lead = result && (result.facts.find(fact => fact.alert) || result.facts[0]);
   const concentration = result?.facts.find(fact => fact.source === 'Solana token holders');
   const other = result?.facts.filter(fact => fact !== lead && fact !== concentration) ?? [];
-  return <section className={featured ? styles.landing : styles.check} aria-labelledby="mint-check-heading">
-    <div className={featured && !active && example ? 'pot-home-split' : undefined}>
+  return <section className={featured ? styles.landing + ' pot-cockpit' : styles.check} aria-labelledby="mint-check-heading">
+    <div className={savedExample ? 'pot-home-split' : undefined}>
     <div>
     <header hidden={active} className={featured ? undefined : styles.hero}>
       {featured ? <div className="pot-home">
@@ -462,14 +470,17 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
         <button type="submit" className="primary-button" disabled={busy}>{busy ? 'Checking…' : 'Check token'}</button>
       </div>}
     </form>
-    {featured && !active ? <div style={{ marginTop: 28 }}><TrendingExample disabled={busy} onCheck={picked => {
+    {featured && !active ? <nav className="pot-demos" aria-label="Try a mint">
+      {([['JUP', 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'], ['SOL', 'So11111111111111111111111111111111111111112'], ['USDC', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v']] as const).map(([label, mint]) => <a key={mint} href={'/?mint=' + mint} onClick={event => { event.preventDefault(); setInput(mint); void check(mint); }}>{label}</a>)}
+    </nav> : null}
+    {featured && !active ? <div className="pot-trending"><TrendingExample disabled={busy} onStatus={setTrending} onCheck={picked => {
       setInput(picked.mint);
       void check(picked.mint, picked);
     }} /></div> : null}
     </div>
-    {featured && !active && example ? <ExampleCard reading={example} /> : null}
+    {savedExample ? <ExampleCard reading={savedExample} /> : null}
     </div>
-    {receiptMint ? <p className="pot-credit"><a className="pot-link" href={'/receipt/' + receiptMint}>Verdict receipt</a></p> : null}
+    {receiptMint && !active ? <p className="pot-credit"><a className="pot-link" href={'/receipt/' + receiptMint}>Verdict receipt</a></p> : null}
     {matches && matches.length > 0 && <ul className={styles.matches}>
       {sharedTicker && <li>More than one token uses this ticker. Pick the mint you mean.</li>}
       {matches.filter(row => isMintAddress(row.mint)).map(row => <li key={row.pool}><a href={'/t/' + row.mint}>
@@ -480,10 +491,13 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
     <div aria-live="polite">
       {!featured && busy && <p className={styles.meta}>Reading finalized Solana records…</p>}
       {!active && problem && <p className={styles.problem}>{problem}</p>}
-      {active && <article className={styles.investigation} aria-label="Mint check result">
+      {active && <article className={styles.investigation + (featured ? ' pot-terminal' : '')} aria-label="Mint check result">
         <h2 ref={resultsHeading} tabIndex={-1} className="pot-sr">Token check result</h2>
-        {featured && (busy || !marketDone || !launchDone) ? <p className="pot-live" role="status"><span className="pot-live__dot" aria-hidden="true" />{!result ? 'Reading the mint account' : !marketDone ? 'Reading the pool' : 'Reading launch evidence'}</p> : null}
-        {featured ? <button type="button" className="pot-btn pot-btn--sm" onClick={reset}>New search</button> : null}
+        {featured ? <div className="pot-command">
+          {(busy || !marketDone || !launchDone) ? <p className="pot-live" role="status"><span className="pot-live__dot" aria-hidden="true" />{!result ? 'Reading the mint account' : !marketDone ? 'Reading the pool' : 'Reading launch evidence'}</p> : <span className="pot-command__ready">Checked</span>}
+          <button type="button" className="pot-btn pot-btn--sm" onClick={reset}>New search</button>
+          {receiptMint ? <a className="pot-btn pot-btn--sm" href={'/receipt/' + receiptMint}>Verdict receipt</a> : null}
+        </div> : null}
         {!featured && <div className={styles.caseHeader}>
           <a href={'https://solscan.io/token/' + checkedMint} target="_blank" rel="noopener noreferrer" aria-label="View exact mint on Solscan">
             <code>{checkedMint.slice(0, 8)}…{checkedMint.slice(-6)}</code> ↗
@@ -506,6 +520,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
             mint: checkedMint,
             market,
             identity: poolIdentity,
+            supplyUi: uiSupply(result?.account?.supply, result?.account?.decimals),
             holderCount: info?.holders?.count,
             holderEndpoint: info?.endpoint,
             holderFetchedAt: info?.fetchedAt,
@@ -513,6 +528,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
             holderCredit: info?.attribution || COINGECKO_CREDIT,
             partials: poolPartials,
           })}
+          coverage={coverageWithLp(result?.coverage, market?.lp)}
           headline={shownHeadline}
           verdictTone={shownVerdict.tone}
           verdictLabel={shownVerdict.label}
@@ -542,8 +558,8 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
         {receipt ? <CreatorFunding value={(receipt as { creatorFunding?: unknown }).creatorFunding} /> : null}
         {!featured && accountMissing && <p className={styles.meta}>No mint account was found, so launch evidence was not requested.</p>}
 
-        {featured && result ? <div hidden><MintMarketSnapshot key={checkedMint} mint={checkedMint} pool={selected?.pool} auto onComplete={updateMarket} /></div> : null}
-        {featured && result ? <MarketDepth mint={checkedMint} pool={market?.pool || selected?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
+        {featured && result ? <div hidden><MintMarketSnapshot key={checkedMint} mint={checkedMint} auto onComplete={updateMarket} /></div> : null}
+        {featured && result ? <MarketDepth mint={checkedMint} pool={market?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
         {featured && holders ? <section className="pot-card"><h2 className="pot-card__title">Holder map</h2><HolderMap rows={holders.rows} links={holders.links} linksChecked={holders.linksChecked} linksSampled={holders.linksSampled} rawTop10={holders.rawTop10} excludedTop10={holders.excludedTop10} api={apiOn ? holders.endpoint + ' · fetched ' + holders.fetchedAt + ' · cache age ' + holders.cacheAgeSec + 's' : null} labelsOn={apiLabels} provider={holders.endpoint.includes('/onchain/') ? 'CoinGecko' : 'GeckoTerminal'} asOf={holders.fetchedAt} /></section> : null}
         {featured && result ? <MintXMentions key={checkedMint + '-x'} mint={checkedMint} onComplete={updateSocial} /> : null}
         {featured ? <button type="button" className="pot-btn" style={{ width: '100%', justifyContent: 'space-between' }} aria-pressed={apiOn} onClick={toggleApi}>Sources for every figure</button> : null}
@@ -561,10 +577,10 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
           </details>
           <details open><summary><span>Market</span><small>{market ? market.source + ' · Pool snapshot' : marketDone ? selected ? 'Trending sample' : 'Market source unavailable' : 'Reading…'}</small></summary>
             {selected && <p className={styles.meta}>Top-line market data: <a href={'https://www.geckoterminal.com/solana/pools/' + selected.pool} target="_blank" rel="noopener noreferrer">{selected.source} pool ↗</a>{' · '}<time dateTime={new Date(selected.observedAt).toISOString()}>{new Date(selected.observedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}</time></p>}
-            {result && <MintMarketSnapshot key={checkedMint} mint={checkedMint} pool={selected?.pool} auto onComplete={updateMarket} />}
+            {result && <MintMarketSnapshot key={checkedMint} mint={checkedMint} auto onComplete={updateMarket} />}
             <details onToggle={event => { if (event.currentTarget.open) setDepthOpen(true); }}>
               <summary>Price, pools, and trades</summary>
-              {depthOpen && result ? <MarketDepth mint={checkedMint} pool={market?.pool || selected?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
+              {depthOpen && result ? <MarketDepth mint={checkedMint} pool={market?.pool} wsol={checkedMint === WSOL} labelsOn={apiLabels} /> : null}
             </details>
           </details>
           <details><summary><span>Social</span><small>{social ? social.matches.length + (social.partial ? ' matches · Sample' : ' exact matches') : socialDone ? 'Not available' : 'On demand'}</small></summary>
@@ -606,7 +622,7 @@ export default function MintQuickCheck({ featured = false, initialMint = '', sho
           <Evidence fact={concentration} />
         </div>}
         <p className={styles.coverage}>{result.coverage.join(' ')}</p>
-        <MintMarketSnapshot key={checkedMint} mint={checkedMint} pool={selected?.pool} />
+        <MintMarketSnapshot key={checkedMint} mint={checkedMint} />
         <MintXMentions key={checkedMint + '-x'} mint={checkedMint} onComplete={updateSocial} />
         <ClaimNotes facts={result.facts} lp={market?.lp} receipt={receipt} mentions={social} />
         {other.length > 0 && <details><summary>More verified checks</summary>

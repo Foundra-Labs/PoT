@@ -9,7 +9,7 @@ import { isSignature } from '@/lib/proof/scan-payment.mjs';
 import { knownIssuer } from '@/lib/proof/known-issuers.mjs';
 import { walletHealthReadPath, walletPageAddress, walletPageHref } from '@/lib/proof/wallet-health-query.mjs';
 import { countLabel } from '@/lib/proof/count-label.mjs';
-import { attentionCount, attentionHeadline, couldNotRead, emptySection, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone } from '@/lib/proof/wallet-sections.mjs';
+import { attentionCount, attentionHeadline, couldNotRead, emptySection, formatAccountSol, mergeWalletPage, partialRead, presentWalletBriefing, rentAsOf, rentHint, rentLine, shownHoldings, walletHeroSummary, walletHeroTone } from '@/lib/proof/wallet-sections.mjs';
 import { COINGECKO_ATTRIBUTION } from '@/lib/proof/coingecko-onchain.mjs';
 import { ApiCaption, ShowApiButton, labelledStatus, partialPriceKey, useShowApi, walletPriceKey } from '@/lib/proof/api-sources.mjs';
 import { Card, CardHead, Icon, Pill, RiskBar, type Tone } from './ui/pot';
@@ -40,7 +40,7 @@ type Briefing = {
   risky?: Holding[]; nextOffset?: number | null; delegates?: Delegate[]; authorities?: Authority[];
   priceStatus?: string; listingStatus?: string; mintStatus?: string; airdropStatus?: string;
   coverage?: { programId: string; status: string }[]; error?: string; href?: string;
-  checked?: number; total?: number; cardId?: string; shareCardId?: string; authorityStatus?: string;
+  checked?: number; total?: number; cardId?: string; shareCardId?: string; authorityStatus?: string; accountsChecked?: number;
   checks?: { id: string; title?: string }[];
   holdings?: Holding[];
   expected?: Holding[];
@@ -176,7 +176,7 @@ export function HoldingQuote({ usdText, source, savedAt, labelsOn = false, readS
   const asOf = iso && iso !== 'Invalid Date' ? iso.slice(11, 16) + ' UTC' : '';
   return <span className="pot-holding-quote" data-price-source={known || undefined}>
     <span>
-      {' · '}<span className="num">{usdText}</span>
+      {' · Value '}<span className="num">{usdText}</span>
       {known ? <span className="pot-price-source">{' · '}{known}</span> : null}
       {why ? <span className="pot-price-skip">{' · '}{why}</span> : null}
       {asOf ? <time dateTime={iso}>{' · as of ' + asOf}</time> : null}
@@ -197,7 +197,7 @@ function Why({ rows }: { rows: { text: string; href?: string | null; proof?: str
   return <details className={look.why + ' ' + styles.why}><summary>Why?</summary>{rows.map(row => <p key={row.text}>{row.text} {row.proof === 'third-party' ? <span className="pot-third-party">third-party · {row.thirdParty}</span> : row.href ? <a className="pot-link" href={row.href} {...external}>Evidence</a> : <span>source unavailable</span>}</p>)}</details>;
 }
 
-export default function WalletHealth() {
+export default function WalletHealth({ pro = false }: { pro?: boolean }) {
   const [address, setAddress] = useState('');
   const [draft, setDraft] = useState('');
   const share = false;
@@ -321,7 +321,11 @@ export default function WalletHealth() {
   const tokenName = (row: { symbol?: string; name?: string; mint: string }) => row.symbol || row.name || knownIssuer(row.mint)?.symbol || '';
   const tokenLabel = (row: { symbol?: string; name?: string; mint: string }) => tokenName(row) || (row.mint.slice(0, 4) + '…' + row.mint.slice(-4));
   const initials = (row: { symbol?: string; name?: string; mint: string }) => ((tokenName(row) || row.mint).replace(/[^A-Za-z0-9]/g, '').slice(0, 2) || row.mint.slice(0, 2)).toUpperCase();
-  const reasonText = (row: Holding) => (row.reasons || []).map(item => item.text).find(text => text && text !== 'source unavailable') || (row.note && row.note !== 'source unavailable' ? row.note : '') || row.level || '';
+  const reasonText = (row: Holding) => {
+    if (row.tone === 'red' && row.impersonation?.text) return row.impersonation.text;
+    if (row.tone === 'red' && row.airdrop?.text) return row.airdrop.text;
+    return (row.reasons || []).map(item => item.text).find(text => text && text !== 'source unavailable') || (row.note && row.note !== 'source unavailable' ? row.note : '') || row.level || '';
+  };
   const holdingText = (row: Holding) => typeof row.balance === 'number' ? row.balance.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ((row.symbol || knownIssuer(row.mint)?.symbol) ? ' ' + (row.symbol || knownIssuer(row.mint)?.symbol) : '') : '';
   const tokenTitle = (row: { symbol?: string; name?: string; mint: string }, quote?: ReactNode) => {
     const named = tokenName(row);
@@ -343,8 +347,7 @@ export default function WalletHealth() {
   const fakes = (shown?.risky || []).filter(row => row.impersonation);
   const risky = (shown?.risky || []).filter(row => !row.impersonation && (row.tone === 'red' || row.tone === 'amber'));
   const expected = shown?.expected || [];
-  const listed = new Set([...risky, ...expected].map(row => row.mint));
-  const unreadHoldings = (shown?.holdings || []).filter(row => row.pricesUnread === 'prices not read' && !listed.has(row.mint));
+  const visibleHoldings = shownHoldings(shown);
   const flaggedCount = shown?.flagged;
   const flagged = typeof flaggedCount === 'number' ? flaggedCount : risky.length;
   const attention = shown ? attentionCount(shown) : 0;
@@ -368,8 +371,10 @@ export default function WalletHealth() {
       <div className="pot-api-bar"><ShowApiButton on={apiLabels} onToggle={toggleApiLabels} /></div>
         <div className={styles.meter}>
           <div className="pot-card__title">Checks today</div>
-          <div className="pot-pips" aria-hidden="true"><i className="pot-pip" /><i className="pot-pip" /><i className="pot-pip" /></div>
-          <p className="pot-cell__note">Your first 3 health checks each day are on us. The Scanner is part of Pro.</p>
+          {pro ? <p className="pot-cell__note">Pro covers your health checks.</p> : <>
+            <div className="pot-pips" aria-hidden="true"><i className="pot-pip" /><i className="pot-pip" /><i className="pot-pip" /></div>
+            <p className="pot-cell__note">Your first 3 health checks each day are on us. The Scanner is part of Pro.</p>
+          </>}
         </div>
       </Card>
     <div className={styles.entry}>
@@ -438,9 +443,18 @@ export default function WalletHealth() {
       </div>
       {unread ? null : <div className={styles.sections}>
       <ActiveApprovals delegates={briefing.delegates} checkedAt={briefing.checkedAt} known={emptySection(briefing, 'approvals').label !== 'Not checked'} onRevoke={row => void revoke(row)} attempts={Object.values(revokeAttempts).filter(attempt => attempt.wallet === address)} onCheck={attempt => void checkRevoke(attempt)} busy={checkingApproval} note={note?.wallet === address ? note.text : undefined} unknown={sectionLine('approvals')} />
-      {unreadHoldings.length ? <Card>
-        <CardHead title="Holdings" aside={<Pill tone="idle" label={countLabel(unreadHoldings.length, 'holding', 'holdings')} />} />
-        <ul className={styles.list}>{unreadHoldings.map(row => <HoldingUnread key={row.mint} label={tokenLabel(row)} mint={row.mint} amount={holdingText(row)} note={row.pricesUnread} />)}</ul>
+      {visibleHoldings.length ? <Card>
+        <CardHead title="Holdings" aside={<Pill tone="idle" label={countLabel(visibleHoldings.length, 'holding', 'holdings')} />} />
+        {visibleHoldings.some(row => row.pricesUnread === 'prices not read' && !row.usdText) ? <p className="pot-cell__note">unpriced tokens ({visibleHoldings.filter(row => row.pricesUnread === 'prices not read' && !row.usdText).length})</p> : null}
+        <ul className={styles.list}>{visibleHoldings.filter(row => !(row.pricesUnread === 'prices not read' && !row.usdText)).map(row => <li key={row.mint} className="pot-row">
+            {tokenTitle(row, <HoldingQuote usdText={row.usdText} source={row.source} savedAt={row.savedAt} labelsOn={apiLabels} skipped={row.skipped} />)}
+            {row.note ? <span className={styles.sentence}>{row.note}</span> : null}
+            {holdingText(row) ? <span className="pot-cell__note">Holding <b className="num">{holdingText(row)}</b></span> : null}
+            <div className={styles.rowActions}>
+              <StatusPill tone={row.tone || 'grey'} />
+              <a className="pot-link" href={'/t/' + row.mint}>Full token check</a>
+            </div>
+          </li>)}</ul>
       </Card> : null}
       {risky.length ? <Card>
         <CardHead title="Risky tokens you hold" aside={<Pill tone={risky.some(row => row.tone === 'red') ? 'risk' : 'watch'} label={countLabel(flagged, 'found', 'found')} />} />
@@ -489,7 +503,7 @@ export default function WalletHealth() {
             </div>
           </li>)}
         </ul> : sectionLine('authorities')}
-        {briefing.authorityStatus && briefing.authorityStatus !== 'ok' ? <p>Owner changes: source unavailable</p> : null}
+        {briefing.authorityStatus === 'partial' ? <p>Checked newest {briefing.accountsChecked} accounts</p> : briefing.authorityStatus && briefing.authorityStatus !== 'ok' ? <p>Owner changes: source unavailable</p> : null}
       </Card>
       <Card>
         <CardHead title="Fake and impersonation tokens" aside={fakes.length ? <Pill tone="risk" label={countLabel(fakes.length, 'found', 'found')} /> : null} />

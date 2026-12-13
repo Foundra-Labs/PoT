@@ -40,7 +40,7 @@ test('share metadata comes from POT_SITE_URL and ignores Host headers', () => {
   assert.equal(shareOrigin({ host: 'localhost:3000', proto: 'http', headers: crafted }), PRODUCTION_ORIGIN);
   assert.equal(shareOrigin({ configured: 'http://localhost:3000', headers: crafted }), PRODUCTION_ORIGIN);
   assert.equal(shareOrigin({ host: 'www.proofoftouch.com', proto: 'https', headers: crafted }), PRODUCTION_ORIGIN);
-  assert.equal(shareOrigin({ host: 'proof-of-touch-staging.foundra.workers.dev', proto: 'https', headers: crafted }), PRODUCTION_ORIGIN);
+  assert.equal(shareOrigin({ host: 'staging.example.invalid', proto: 'https', headers: crafted }), PRODUCTION_ORIGIN);
   const configured = shareMetadata({ POT_SITE_URL: 'https://proofoftouch.com', headers: crafted, host: 'evil.example' }, mint);
   assert.deepEqual(configured, bare);
   assert.equal(shareOrigin(STAGING_ORIGIN), STAGING_ORIGIN);

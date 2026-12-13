@@ -22,7 +22,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
   .replace("'@/lib/proof/wallet-connect.mjs'", JSON.stringify(new URL('../lib/proof/wallet-connect.mjs', import.meta.url).href));
 const { default: WalletSessionBoundary } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
-const address = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+const address = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
 const next = () => new Promise(resolve => setImmediate(resolve));
 const flush = async () => { for (let i = 0; i < 6; i++) await next(); };
 function memory() {

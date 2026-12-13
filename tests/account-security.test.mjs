@@ -32,7 +32,7 @@ test('wrong domains, forged signatures, expired challenges and a changed linking
   assert.equal((await consumeWalletProof(store, { ...input, currentWallet: 'active-wallet' })).purpose, 'link');
 });
 test('only the exact configured dev wallet is an admin; missing configuration fails closed', () => {
-  const dev = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+  const dev = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
   assert.equal(isDevWallet(dev, dev), true);
   assert.equal(isDevWallet(dev, ' \n' + dev + '\n '), true);
   assert.equal(isDevWallet('So11111111111111111111111111111111111111112', dev), false);

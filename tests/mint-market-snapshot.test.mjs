@@ -134,9 +134,16 @@ test('exhausted budget skips Pro; a failed Pro call cannot leak to public provid
       proKey:'fixture-not-a-real-key', reservePro:async () => { if (exhaust) throw new Error('budget exhausted'); },
     });
     assert.equal(calls.some(url => url.includes('pro-api')), !exhaust);
-    assert.ok(calls.some(url => url.includes('geckoterminal') && url.includes('/pools?page=1')));
-    assert.equal(result.source,'GeckoTerminal');
-    assert.equal(result.volumeScope, 'pool');
+    if (exhaust) {
+      assert.equal(calls.some(url => url.includes('geckoterminal') || url.includes('dexscreener')), false);
+      assert.equal(result.kind, 'partial');
+      assert.match(result.partials.map(row => row.label).join(' '), /analyst budget is used for today/);
+      assert.doesNotMatch(JSON.stringify(result), /rate-limited/);
+    } else {
+      assert.ok(calls.some(url => url.includes('geckoterminal') && url.includes('/pools?page=1')));
+      assert.equal(result.source,'GeckoTerminal');
+      assert.equal(result.volumeScope, 'pool');
+    }
   }
 });
 
@@ -151,7 +158,7 @@ test('priced vault liquidity keeps an imbalance note beside the amount', () => {
   assert.match(text, /as of 19:24 UTC/);
 });
 
-test('a selected trending pool is never replaced by a deeper pool for the same mint', async () => {
+test('a caller pool pin does not replace the deeper pool used for the verdict', async () => {
   const raw = { data:[
     gecko(pool2,mint,{reserve_in_usd:'500000'}),
     gecko(pool,mint,{reserve_in_usd:'10000',volume_usd:{h24:123}}),
@@ -160,9 +167,9 @@ test('a selected trending pool is never replaced by a deeper pool for the same m
   const picked=await fetchMintMarket(mint, async()=>Response.json(raw), () => at, {
     pool,proKey:'fixture',reservePro:async()=>{},
   });
-  assert.equal(picked.pool,pool);
+  assert.equal(picked.pool,pool2);
   assert.equal(picked.liquidityUsd, undefined);
-  assert.equal(picked.volume24hUsd,123);
+  assert.equal(picked.volume24hUsd, null);
   assert.equal(selectMintMarket({data:[raw.data[0]]},mint,'CoinGecko',pool),null);
 });
 
