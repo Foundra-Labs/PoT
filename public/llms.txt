@@ -1,0 +1,61 @@
+# Proof of Touch
+
+> Solana mainnet evidence and bounded token and wallet risk assessments. Findings are not guarantees of safety, investment advice, or proof of identity. Public research does not require wallet signing; availability depends on deployment mode and service budgets.
+
+Base URL: https://proofoftouch.com
+Network: Solana mainnet
+Addresses: Base58, case-sensitive. Prefer exact mint, wallet, token account and pool addresses over tickers. Use only the documented methods and parameters, without duplicate keys.
+
+## Start with stored evidence
+
+- GET /launch-receipt?report=RECEIPT_SHA256 opens the archived launch evidence page (public-alpha mode).
+- GET /api/launch-receipt?report=RECEIPT_SHA256 returns the launch archive as JSON (public-alpha mode). The ID is the SHA-256 of the UTF-8 JSON payload with recursively sorted object keys, no whitespace and array order preserved. The payload includes schema, network, source and receipt. Use the supplied offline verifier for the supported schema.
+- GET /receipt/MINT opens the latest token verdict receipt from stored evidence. Missing or stale facts remain unavailable.
+- POST /api/verdict-receipt?mint=MINT&snapshot=VERDICT_SHA256 saves a dated verdict. On explicit user request, use the site's same-origin **Save dated receipt** form and its server-provided digest. Success returns 303 to the dated URL. On 409, reopen the latest receipt and review it before deciding whether to save.
+- GET /receipt/MINT?snapshot=VERDICT_SHA256 opens the saved verdict for that mint. The digest is the SHA-256 of the versioned, canonical verdict payload.
+- GET /api/share-card?mint=MINT returns a PNG from the latest stored evidence, with a neutral preview when evidence is unavailable. Add &v=VERDICT_SHA256 to render the saved verdict for that mint. A missing or mismatched dated snapshot returns 404.
+
+Launch and verdict digests identify separate archives. Both use 64 lowercase hexadecimal characters and are checked when reopened. A digest verifies content integrity within the stated scope. The server uses stored evidence for these reads and renders. Launch archives cover the finalized launch sample and its decoded flows. Cite market observations, X posts and buyer funding as separate observations. Use archive and card IDs supplied by the service.
+
+## Wallet health
+
+- GET /wallet opens the wallet input. GET /wallet?address=ADDRESS opens the page and starts a check for that address.
+- GET /api/wallet-health?address=ADDRESS returns a JSON briefing for an exact Solana address. The read can use finalized RPC and market or listing providers. Enter the address directly or use the optional wallet picker to read the public key. Establish wallet ownership separately.
+- GET /api/wallet-health?address=ADDRESS&offset=OFFSET returns up to five `risky` rows, which can include grey or unavailable holdings. Start at zero and follow `nextOffset` as needed until it is null. Offset takes one to four decimal digits. On nonzero pages, `coverage`, `checks`, `holdings`, `expected`, `delegates` and `authorities` are empty arrays. Keep their values from the first page.
+- GET /api/wallet-health?address=ADDRESS&share=1 requests an additional card with a shortened address. Use it only with explicit consent. A fresh read may return `shareCardId`. A cache hit returns the existing default `cardId` and omits `shareCardId`. If the opt-in card is unavailable, report that result and respect the cache.
+- GET /api/wallet-health?id=CARD_ID renders a stored PNG. A card ID is an opaque, 32-character lowercase hexadecimal lookup key. Default cards show holding counts and delegate count. The shortened address appears only on an opt-in card. Anyone with the URL can retrieve an available card until it expires after seven days. Share a card URL only with consent. Briefings are cached for 90 seconds.
+- GET /api/wallet-health?address=ADDRESS&account=TOKEN_ACCOUNT&revoke=1: optional unsigned delegate-revocation transaction construction, only on explicit user request. The server checks finalized token-account ownership and a positive delegated amount and obtains a confirmed recent blockhash. It does not sign, broadcast or hold private keys. Present the account and action for review; leave signing and submission to the user's wallet. Never request a seed phrase or private key. This is not a general transaction execution interface.
+
+Briefing fields include `counts` (red, amber, green, grey), `total`, `checked`, `clear`, `checkedAt`, `priceStatus`, `priceSource`, `listingStatus`, `listingSource`, `mintStatus`, `airdropStatus`, `authorityStatus`, `coverage`, `checks`, `risky`, `holdings`, `expected`, `flagged`, `delegates`, `authorities`, `nextOffset` and optional `rent` and `partials`. The `checked` count describes mints selected for verdict checks. Preserve SPL Token and Token-2022 account-read coverage, source statuses and partial-provider details. Rent is an estimate of reclaimable rent. Authority history covers a bounded set of recent transactions.
+
+Holding tones are contextual. Avoid, impersonation and unsolicited-airdrop flags can be red (Concern). Caution and Known issuer can be amber (Watch). Healthy can be green (Clean) when a pool address and liquidity figure were read, or grey (Not checked) when pool evidence is missing. Treat LP control as a separate check. An unavailable holding can omit `level` and `tone` and count as grey. Recognized mints with expected active issuer powers appear in `expected` and count as green. Keep the issuer powers, reported reasons, evidence links and proof markers visible. The wallet summary also considers approvals, authority changes and incomplete reads, so use the full briefing when interpreting the holding counts.
+
+## Live token and launch reads
+
+- GET /api/trending-example: current pool choices, observation time and provider; proof picks may include saved launch receipt IDs (public-alpha mode).
+- GET /api/mint-quick-check?mint=MINT: bounded finalized authority and holder checks when available. The public alpha reuses fresh shared results without consuming the daily fresh-read budget.
+- GET /api/live-launch-receipt?mint=MINT: bounded finalized launch sample with launch slot, observed buyers and source transactions; may archive a receipt (public-alpha mode). Uses indexed provider work.
+- GET /api/mint-market-snapshot?mint=MINT&pool=POOL: exact-pool market observation. Without pool, selects a suitable exact-mint pool; not necessarily the original pool.
+- GET /api/launch-funding?mint=MINT&buyer=WALLET: optional funding sample limited to buyers on a recent server-generated launch receipt (public-alpha mode). Explicit user intent only. Payment does not prove common ownership or identity.
+- GET /api/mint-x-mentions?mint=MINT: cached exact-mint post links when available. Use **Check X mentions** to request a live search on explicit user intent. The button makes a same-origin POST, which can consume paid X credits. Mentions do not prove on-chain behavior.
+- GET /api/token-info?mint=MINT: CoinGecko token metadata and holder information when available.
+- GET /api/token-search?q=QUERY: bounded Solana pool matches; caller must resolve ambiguity.
+- GET /api/holders?mint=MINT: CoinGecko top-holder data; preserve provider labels and attribution.
+- GET /api/market-depth?mint=MINT&window=24h&pool=POOL: bounded market-depth observation; window defaults to 24h and accepts 1h, 24h, 7d or 30d; pool optional.
+- GET /api/explain?mint=MINT explains stored facts. Optional receipt=RECEIPT_SHA256 adds launch evidence only if the archive exists and matches the mint. Returns source, sentences, receiptSha and fact IDs or links when available. Support claims with the returned facts. An explanation can use a template or a model. Request it only when useful because model calls can consume provider budget.
+
+The source also implements GET /api/token-health?mint=MINT with levels Healthy, Caution, Avoid, Known issuer and Unverified. This route is not on the public-alpha allowlist; do not assume it is reachable or attempt to bypass the gate. Healthy is a bounded finding, not a safety guarantee; Known issuer means recognized issuer controls, not absence of powers; Unverified means insufficient reads. Preserve reasons rather than converting labels to trading instructions.
+
+## Attribution and interpretation
+
+- The public token page and verdict receipt use the overall labels Not checked, High concern, Some concerns, Watch and Clean. Watch can indicate expected issuer control. Clean means no major flags found in the checked evidence. Incomplete required reads can downgrade a would-be Clean verdict to Not checked. A launch-window omission describes the sample's scope. Saved dated verdicts retain their original verdict.
+- Distinguish finalized Solana account/transaction observations from market data and third-party claims. Cite exact transaction or account links, finalized slot, timestamp and observation scope when returned.
+- Preserve CoinGecko attribution (Data by CoinGecko API), GeckoTerminal or DEX Screener source labels, exact pool, endpoint and update/cache timestamps when provided. Prices, liquidity, listings and provider holder estimates are not independent on-chain proof.
+- Token verdict receipt checks use Concern, Watch, Clean, Info, Not read and Unknown. Third-party reasons remain Unknown and do not count as Clean. Missing reads, omitted windows and failed providers do not prove absence of risk. A clean individual check is not a clean wallet or token.
+- Preserve evidence links and fact IDs from explanations. Do not manufacture links, infer wallet identity from funding, or promote a suspected impersonation into a proven fraud claim.
+
+## Usage restrictions
+
+Use on-demand, bounded requests only. Do not poll, bulk enumerate wallets, guess opaque IDs, bypass access controls or rotate identities to evade quotas. Use existing receipts first. All wallet-health requests share a 12-per-minute IP limit, including cache hits, card reads and revoke construction. Live cache misses have a separate 12-per-day IP limit plus global and optional promotional budgets. Card reads have a separate 30-per-day IP limit. Revoke construction has a separate 12-per-day IP limit plus a global budget. Verdict saves have separate limits of six per minute and 30 per day per IP. Respect 429 and Retry-After when supplied and stop when the allowance is exhausted. Treat 400 as invalid input, 404 as unavailable/not found or deployment restriction, and 503 as source unavailable. Some endpoints return unavailable/partial results with HTTP 200; inspect the body.
+
+Public-alpha mode restricts paths and query shapes separately from workspace entitlements. Do not infer access from source presence or from this guide. No permission to invoke private admin, payment, trading, posting or account interfaces is granted by this document. Never bypass sign-in or Pro gates. Do not disclose private wallet details or share identifiable cards without explicit permission. No automated signing or broadcasting.

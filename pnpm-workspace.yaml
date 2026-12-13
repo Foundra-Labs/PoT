@@ -1,0 +1,78 @@
+# Copied Sites are standalone projects and cannot inherit the monorepo policy.
+minimumReleaseAge: 10080
+minimumReleaseAgeIgnoreMissingTime: false
+# Exact security releases reviewed against registry advisories; retain the
+# normal seven-day delay for every other package/version.
+minimumReleaseAgeExclude:
+  - next@16.4.6
+  - '@next/env@16.4.6'
+  - '@next/swc-darwin-arm64@16.4.6'
+  - '@next/swc-darwin-x64@16.4.6'
+  - '@next/swc-linux-arm64-gnu@16.4.6'
+  - '@next/swc-linux-arm64-musl@16.4.6'
+  - '@next/swc-linux-x64-gnu@16.4.6'
+  - '@next/swc-linux-x64-musl@16.4.6'
+  - '@next/swc-win32-arm64-msvc@16.4.6'
+  - '@next/swc-win32-x64-msvc@16.4.6'
+  - eslint-config-next@16.4.6
+  - zod@4.6.7
+  - sharp@0.35.5
+  - 'react@19.2.9'
+  - 'react-dom@19.2.9'
+  - 'react-server-dom-webpack@19.2.9'
+  - 'vite@8.1.6'
+  - 'browserslist@4.28.7'
+  - 'baseline-browser-mapping@2.11.0'
+  - 'fast-uri@3.1.9'
+  - 'source-map-js@1.2.2'
+  - 'ws@8.21.0'
+  - 'undici@7.30.1'
+  - 'js-yaml@4.3.2'
+  - 'brace-expansion@1.1.21'
+  - 'brace-expansion@5.0.12'
+  - 'fflate@0.7.5'
+  - 'image-size@2.0.3'
+  - 'esbuild@0.28.1'
+  - 'zod@4.6.7'
+  - 'satori@0.33.5'
+  - 'minimatch@11.0.1'
+trustLockfile: false
+strictDepBuilds: true
+allowBuilds:
+  bigint-buffer: false
+  bufferutil: false
+  esbuild: true
+  fsevents: true
+  sharp: true
+  unrs-resolver: true
+  utf-8-validate: false
+  workerd: true
+storeDir: .sites-runtime/pnpm-store
+cacheDir: .sites-runtime/pnpm-store/policy-cache
+enableGlobalVirtualStore: false
+# Reuse store files with clones or hardlinks before falling back to copies.
+packageImportMethod: auto
+# The explicit installer owns dependency setup, including restored workspaces.
+verifyDepsBeforeRun: false
+optimisticRepeatInstall: false
+overrides:
+  miniflare>sharp: 0.35.5
+
+  "browserslist": "4.28.7"
+  "baseline-browser-mapping": "2.11.0"
+  "fast-uri": "3.1.9"
+  "source-map-js": "1.2.2"
+  "ws@^8.0.0": "8.21.0"
+  "undici@^7.0.0": "7.30.1"
+  "js-yaml@^4.0.0": "4.3.2"
+  "brace-expansion@^1.0.0": "1.1.21"
+  "brace-expansion@^5.0.0": "5.0.12"
+  "fflate@^0.7.0": "0.7.5"
+  "image-size@^2.0.0": "2.0.3"
+  "esbuild": "0.28.1"
+  "zod": "4.6.7"
+  "satori": "0.33.5"
+  "minimatch": "11.0.1"
+  "@solana/web3.js>jayson": "5.0.0"
+patchedDependencies:
+  bigint-buffer@1.1.5: patches/bigint-buffer@1.1.5.patch

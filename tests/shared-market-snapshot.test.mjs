@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { lastKnownMarketSnapshot, MarketCoverageUnavailable, sharedMarketSnapshot } from '../lib/proof/shared-market-snapshot.mjs';
+import { ProviderRateLimitError } from '../lib/proof/gecko-transport.mjs';
+import { marketPreview } from '../lib/proof/ranked-scan.mjs';
+
+test('current shared observation is reused; upstream cooldown carries across requests; stale is preview-only', async () => {
+  let now=1_900_000_000_000, state={}, writes=0, readCount=0;
+  const store={getState:async()=>state, putState:async(_,value)=>{state=value;writes++},acquire:async()=>true,release:async()=>{}};
+  const snapshot={network:'solana',checkedAt:now/1000,partial:false,tokens:[{network:'solana',mint:'test-mint',pool:'test-pool',checkedAt:now/1000,liquidity:27000,change:{h24:20},volume:{h24:200},priceUsd:2}],sources:[],secretField:'not public'};
+  const load=async()=>{readCount++;return snapshot};
+  const clock=()=>now;
+  assert.deepEqual(await sharedMarketSnapshot('solana',load,store,clock),snapshot);
+  now+=50_000;
+  assert.deepEqual(await sharedMarketSnapshot('solana',load,store,clock),snapshot);
+  assert.equal(readCount,1);
+  now+=80_000;
+  const limited=async()=>{readCount++;throw new ProviderRateLimitError(60)};
+  await assert.rejects(sharedMarketSnapshot('solana',limited,store,clock),ProviderRateLimitError);
+  await assert.rejects(sharedMarketSnapshot('solana',limited,store,clock),ProviderRateLimitError);
+  assert.equal(readCount,2);
+  assert.equal(writes,2);
+  const prior=await lastKnownMarketSnapshot('solana',store,clock);
+  assert.equal(prior.checkedAt,snapshot.checkedAt);
+  const publicFeed=marketPreview(prior,prior.checkedAt);
+  assert.equal(publicFeed.secretField,undefined);
+  assert.equal(publicFeed.tokens[0].liquidity,null);
+  assert.equal(publicFeed.tokens[0].priceUsd,null);
+  now+=500_000;
+  assert.equal(await lastKnownMarketSnapshot('solana',store,clock),null);
+  await assert.rejects(sharedMarketSnapshot('solana',async()=>({...snapshot,checkedAt:now/1000,partial:true,tokens:[]}),store,clock),MarketCoverageUnavailable);
+  assert.equal(writes,2,'empty partial responses do not replace known market data');
+});

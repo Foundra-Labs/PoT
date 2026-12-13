@@ -1,0 +1,15 @@
+.icon {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid #3b5547;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin-inline-end: .32em;
+  background: #21352b;
+  color: #d8f5b7;
+}
+.icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.initial { font-weight: 700; line-height: 1; }

@@ -1,0 +1,19 @@
+.wrap { display: grid; gap: var(--pot-s-4); max-width: 40rem; }
+.field { display: grid; gap: var(--pot-s-2); color: var(--pot-text-2); font-size: var(--pot-fs-small); font-weight: var(--pot-fw-medium); }
+.field input, .field textarea, .field select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--pot-tap);
+  padding: 10px 12px;
+  border-radius: var(--pot-r-sm);
+  border: 1px solid var(--pot-line-strong);
+  background: var(--pot-surface-2);
+  color: var(--pot-text);
+  font: var(--pot-fw-regular) var(--pot-fs-body)/var(--pot-lh-body) var(--pot-font-sans);
+}
+.field textarea { min-height: 9rem; resize: vertical; }
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: none; box-shadow: var(--pot-focus); }
+.hp { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.note, .ok { color: var(--pot-text-2); font-size: var(--pot-fs-small); }
+.err { color: var(--pot-risk); font-size: var(--pot-fs-small); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--pot-s-3); }

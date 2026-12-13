@@ -1,0 +1,175 @@
+{
+  "methodology": "solana-buyer-sample-v1",
+  "mint": "hGenTvzmwK6VxwCsNXabhmrdiByCpENiyyxFyNYpump",
+  "symbol": "ABR",
+  "observedAt": "2026-11-30T21:12:33.000Z",
+  "slots": [
+    475908770,
+    475908771,
+    475908772,
+    475908773,
+    475908774,
+    475908775,
+    475908776,
+    475908777
+  ],
+  "requested": 8,
+  "buyers": 14,
+  "buys": 14,
+  "sells": 1,
+  "spend": {
+    "amounts": [
+      {
+        "asset": "SOL",
+        "total": 0.004081821,
+        "median": 0.0003000295,
+        "biggestShare": 0.1158661783551998,
+        "buyers": 14,
+        "buys": 14
+      }
+    ],
+    "unknown": 0
+  },
+  "trades": [
+    {
+      "signature": "5aknNzvMPmzxXJ34swWkWAbQU4CRz9brzQjdnbYdP4e5gYBKwL1TTJPxZHbaB2cRnLx4ySh7DZTDGsN8AqrAyw5W",
+      "wallet": "H11iWhStdcEEhjFyAFjqvV17rX1F43GiabcmiHcxYmjr",
+      "slot": 475908777,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000380268,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "2FFhpEmacP5Q8FGrh3nMbivbXjaHs6eq5kvDVq7xbtLjXupuCtPK9idTeEyKbacXMPqQG9zKidApRE7nA72hsY4B",
+      "wallet": "2P46dpfCDA47nPkmnLYdZVPVE1YCJ6BJ1GuVc2JCDyzG",
+      "slot": 475908777,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000307899,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "32UxhLsEii88p25XknkZfWwWtaf9cH9hSBRfN9mgmv2W4keuz7wtx5NKEET5gpCYGkQWfexJS9QdBprUCr9fvHLP",
+      "wallet": "DcBfF2Sa8oaWGyP8VcHbtXNVkd8jgcxUVHhtCsLNAS1Z",
+      "slot": 475908777,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000150021,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "EiBdNU2SVDyBwRQwt2xYSjmeZuXnY5fbKsEVkpQdjy8JVmGLVTZP3bwfQv6znmctqd7rsors8rHYfANXEFMVHYc",
+      "wallet": "3JqKyAxtu2kepFKXocvF8gUuUunTXMRXgdmPgGTQUEWm",
+      "slot": 475908775,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000230249,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "FuCbH3ZtTAay58CoQxsncpNpZG4bSqp9JK9iCNbEm88j4Apz5UuvV4CNx2dKMv5bCFDudMomiTduWbUCjrrUidp",
+      "wallet": "ASNLNyHDth2QQLN2S2JfpkSqacRrNzqYXtVPmA5DmRCh",
+      "slot": 475908775,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000313432,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "3awmqmMvYippx5yKtn8kvdXaQvTZXX1s6RXgfPFqZ8gAUdsRYyCqXNPqsdVXZsgHuMFjSCVHuVjQrwjMhyqiDesQ",
+      "wallet": "7362wJm7JW2GrgQdVWWMSoDB1EQ5H7347NWE4RcTGpWe",
+      "slot": 475908775,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000472945,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "5La14bDYdXgpmgzY54342khDkdb9o3HwJ2Hi5LXiweNQczFVcEXVJBeW1GJBn7ZJzA1GpNmyDa71QhAP7uYeLdrz",
+      "wallet": "57ThF2jJGq6tm7b4dqGpVrc1ytK8VwaEV3cffTs2ARG5",
+      "slot": 475908774,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000137195,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "R22h1SuSMCc7LCG35TnsDnMGPDUpz4AuH8XLYyz5Bj1hgBQX3zxHPX2iXG38n6SPNzf5EiMR4E8Mgs1ykVujXyB",
+      "wallet": "7vE1fMZGrURywFayE6NwTAF2kWRvNZFCR5YXUzYqwGkP",
+      "slot": 475908773,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.00015197,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "61aKEbCKbKbw63ve4uuaDd8jbdvqjSZzkTeCLu5PBgvrnwt9uGi4dPAUdxkz4A2XbDLtzoxyqjQz3VShsTZ8fQuj",
+      "wallet": "2UXZLGstM5AtQsnFzRmt1chXH3QWZnVSQZ8Nyaojgy1J",
+      "slot": 475908773,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000252694,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "27S5HG6AKeBspwHDaaMVWNHNDtHkgsVNjijRnnNvF97Wd4n3fHxCLheUBE3dAkhPx1pgYgJMa2kVHkK4Fd4GmUaC",
+      "wallet": "7UtKXQpRSNcXGm8guHUfMJimFcHYmYjLjBJWVAD9KMwE",
+      "slot": 475908773,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000172594,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "5oycASnTiEpJGuFBPVESPQZktegNsadyL2EBqzDzNPiY4oUzZiiM7tHLxxHKkM2ytKU7j9oj9LzXdW9GQsL5XWYb",
+      "wallet": "3GA3N83sRMrUHLDe3bi1R35b58mcvXPB15QrMWkNTJQz",
+      "slot": 475908771,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.00035121,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "3jozBmJnEVjoVVpLkXeQP8kae1FQGspwaB3RbkciWF2gAazDyVG1QdtbpsNWWwMiU6ttioX7EqRd5LSazMxktq4S",
+      "wallet": "6nEsFgi3A5A7ZnG3gc36BagHDCsdBLmzNUPngfhDiVLJ",
+      "slot": 475908771,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000414909,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "2a7kGU2XxB3caUt56BwcQFjD7BhfMY6SsTLD3uS4hvehyrq3s52vVAc7P6RxBuBgNoHADdz8wFz5H36WgzcAqBDv",
+      "wallet": "7eB3D3Eu2jGrVW56CcwuRmsZX2ffYVHYM5gHbueLvBVL",
+      "slot": 475908771,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.00029216,
+        "direction": "spent"
+      }
+    },
+    {
+      "signature": "3nThZ67SKxgNw9WTAhCW7EUEqyBS74WkCEWQ2V6undboHCs2CZEruvVJKbF7ZyEcWsvoHRbSxGZFbzwZATU9v7GW",
+      "wallet": "J6UpqkgW42MTeCgFuXrx9zcjeGPQ5ZcQKL44YgL68jQ5",
+      "slot": 475908770,
+      "quote": {
+        "asset": "SOL",
+        "amount": 0.000454275,
+        "direction": "spent"
+      }
+    }
+  ]
+}

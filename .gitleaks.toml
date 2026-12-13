@@ -1,0 +1,17 @@
+title = "Proof of Touch"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Reviewed false positives: localStorage keys, public on-chain fixtures, and obvious test strings. Not live credentials."
+paths = [
+  '''lib/proof/fixtures/supply-dolly\.json''',
+  '''docs/app-audit\.md''',
+]
+regexes = [
+  '''pot-bonded-risk-holds-v1''',
+  '''test-key-1234567890-abcdef''',
+  '''invalid-replacement-1234''',
+  '''test-xai-key-12345678''',
+]

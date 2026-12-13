@@ -1,0 +1,4 @@
+import {publicLedgerEntry} from '@/lib/proof/wallet-profile-privacy.mjs';
+import {getStore} from '@/lib/proof/runtime';
+export const dynamic='force-dynamic';
+export async function GET(request:Request){const url=new URL(request.url);const after=Number(url.searchParams.get('after')||0);if(!Number.isSafeInteger(after)||after<0)return Response.json({error:'Invalid ledger cursor'},{status:400});try{return Response.json({format:'proof-of-touch-evidence/1',hashAlgorithm:'SHA-256',entries:(await getStore().ledger(after,100)).map(publicLedgerEntry),note:'A withheld body retains its original hash and cannot be independently recomputed from this response. Independent retention or an external checkpoint is needed to detect a complete database rewrite.'},{headers:{'Cache-Control':'no-store'}});}catch{return Response.json({error:'Ledger unavailable'},{status:503});}}
