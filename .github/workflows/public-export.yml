@@ -1,0 +1,52 @@
+name: Public export CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-public-export:
+    name: Public export verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Enable the pinned pnpm version
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.25.0 --activate
+          pnpm --version
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check the browser used by the tests
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { chromeBin } from './tests/chrome-browser.mjs';
+          const chrome = chromeBin();
+          if (!chrome) throw new Error('Chrome or Chromium is required for browser tests.');
+          execFileSync(chrome, ['--version'], { stdio: 'inherit' });
+          NODE
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+      - name: Run the test suite
+        run: pnpm test
+      - name: Check rendering and accessibility
+        run: node --test --test-timeout=120000 tests/visual/gates.test.mjs
+      - name: Build the public export
+        run: pnpm build
+      - name: Prepare the local demo and apply migrations
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          node scripts/prepare-local-demo.mjs
+          pnpm exec wrangler d1 migrations apply DB --local --config dist/server/wrangler.local.json --persist-to .wrangler/state
