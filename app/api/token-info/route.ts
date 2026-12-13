@@ -23,7 +23,12 @@ export async function GET(request: Request) {
       fetchImpl: fetch,
       reservePro: () => enforceMarketAnalystDailyRate(store),
     });
-    return Response.json(result, { status: result.kind === 'unavailable' ? 503 : 200, headers });
+    const limited = result.kind === 'limited';
+    const retryMinutes = result.retryMinutes || 1;
+    return Response.json(result, {
+      status: limited ? 429 : result.kind === 'unavailable' ? 503 : 200,
+      headers: limited ? { ...headers, 'Retry-After': String(retryMinutes * 60) } : headers,
+    });
   } catch (error) {
     const limited = (error as { status?: number }).status === 429;
     const retryMinutes = (error as { retryMinutes?: number }).retryMinutes || 1;

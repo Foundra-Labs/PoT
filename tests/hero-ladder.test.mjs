@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { classifyFungibleHolders } from '../lib/proof/mint-market-snapshot.mjs';
-import { designTone, heroFigure, presentHero } from '../lib/proof/readout.mjs';
+import { designTone, heroFigure, presentHero, toneLabel } from '../lib/proof/readout.mjs';
 import { plainReading, readingFacts } from '../lib/proof/scanner-summary.mjs';
 import { alignVerdict, safetyCells, uncheckedChecks } from '../lib/proof/token-page.mjs';
 import { attentionCount, attentionHeadline, couldNotRead, failedSources, partialRead, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
@@ -99,7 +99,7 @@ test('an unchecked count does not replace a concern or a watch, and a RugCheck-o
   assert.notEqual(onlyRug.heroFigure.sentence, 'Nothing concerning in what we checked');
 });
 
-test('unchecked checks skip the launch-window omission and count an unread LP', () => {
+test('unchecked checks skip the launch-window omission and an unread NFT LP', () => {
   const facts = [
     { title: 'No mint or freeze authority is set', alert: false, href, source: 'Solana mint account', slot: 4 },
     { id: 'holder-top', title: 'Top 10 token accounts hold 10.00% of mint supply', alert: false, href, source: 'Solana token holders', slot: 4 },
@@ -107,15 +107,18 @@ test('unchecked checks skip the launch-window omission and count an unread LP', 
   const nft = { status: 'not-verified', reason: 'Liquidity positions are NFTs; not checked', href };
   const cells = safetyCells({ facts, lp: nft, checked: true, recent: false, holderCount: 12 });
   assert.equal(cells.some(cell => cell.id === 'largest'), false);
-  assert.equal(uncheckedChecks(cells, nft), 1);
+  assert.equal(uncheckedChecks(cells, nft), 0);
   assert.equal(cells.find(cell => cell.id === 'lp').counted, false);
+  assert.equal(cells.find(cell => cell.id === 'lp').value, 'Concentrated-liquidity pool (NFT positions)');
+  assert.equal(toneLabel(cells.find(cell => cell.id === 'lp')), 'Info');
+  assert.equal(cells.some(cell => cell.gap === 'omission'), false);
   const down = { unavailable: 'source unavailable', href };
   const failedCells = safetyCells({ facts, lp: down, checked: true, recent: false, holderCount: 12 });
   assert.ok(uncheckedChecks(failedCells, down) >= 1);
   const burned = { status: 'burned', reason: 'LP mint supply is zero.', href, slot: 4 };
   const clean = safetyCells({ facts, lp: burned, checked: true, recent: false, holderCount: 12 });
-  const omitted = clean.filter(cell => /omitted outside the 7-day|were outside this read/.test(cell.reason || ''));
-  assert.ok(omitted.length > 0);
+  assert.equal(clean.some(cell => cell.gap === 'omission'), false);
+  assert.equal(clean.some(cell => cell.id === 'creator' || cell.id === 'early'), false);
   assert.equal(uncheckedChecks(clean, burned), 0);
 });
 
@@ -177,10 +180,12 @@ test('a window omission leaves the pill and the hero clean, and a failed read do
   ];
   const burned = { status: 'burned', reason: 'LP mint supply is zero.', href, slot: 4 };
   const omitted = safetyCells({ facts, lp: burned, checked: true, recent: true, holderCount: 12, symbol: 'JUP' });
-  const creator = omitted.find(cell => cell.id === 'creator');
-  assert.equal(creator.reason, 'Creator balance was outside this read.');
-  assert.equal(creator.gap, 'omission');
-  assert.equal(omitted.find(cell => cell.id === 'early').gap, 'omission');
+  assert.equal(omitted.some(cell => cell.id === 'creator' || cell.id === 'early'), false);
+  const fromInfo = safetyCells({
+    facts, lp: burned, checked: true, recent: false, holderCount: 12, symbol: 'JUP',
+    holding: { amountText: '4.2%', href, slot: 0 },
+  });
+  assert.match(fromInfo.find(cell => cell.id === 'creator').value, /4\.2%/);
   const quiet = alignVerdict('No major flags found in checked evidence', omitted, burned);
   const quietHero = presentHero({ value: null, unit: null, title: 'Nothing concerning in what we checked', sentence: 'Nothing concerning in what we checked', tone: 'safe' }, quiet.headline, quiet.failedCount);
   assert.equal(quiet.failedCount, 0);

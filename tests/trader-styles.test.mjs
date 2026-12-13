@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { traderStyles } from '../lib/proof/trader-styles.mjs';
 const now = 1794974400000, day = 86400000;
-const wallet = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+const wallet = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
 const token = index => 'A'.repeat(31) + 'BCDE'[index];
 const event = (index, side, at, extra = {}) => ({ wallet, mint: token(index), signature: side + index, side, status: 'observed', time: new Date(at).toISOString(), amount: 100, before: 0, slot: 1, ...extra });
 const report = events => ({ kind: 'wallet', address: wallet, generatedAt: new Date(now).toISOString(), events, positions: [], identities: { [wallet]: { address: wallet, name: 'Test listed trader', source: 'Test source', sourceUrl: 'https://example.test/trader' } } });

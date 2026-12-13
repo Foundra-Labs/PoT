@@ -37,7 +37,7 @@ test('beta root serves the no-wallet page and permits the fixed receipt URL', ()
   }
   const posted = request('/api/support/queue', 'POST');
   assert.equal(publicAlphaRequest(posted, env), posted);
-  for (const path of ['/api/mint-x-mentions?mint=' + mint, '/api/verdict-receipt?mint=' + mint + '&snapshot=' + digest]) {
+  for (const path of ['/api/analytics', '/api/mint-x-mentions?mint=' + mint, '/api/verdict-receipt?mint=' + mint + '&snapshot=' + digest]) {
     const submitted = request(path, 'POST');
     assert.equal(publicAlphaRequest(submitted, env), submitted);
   }

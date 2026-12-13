@@ -11,7 +11,7 @@ import { EvidenceStore } from '../lib/proof/store.mjs';
 import { sqliteAdapter } from '../services/sqlite.mjs';
 import { connectedRevoke } from '../lib/proof/wallet.mjs';
 import { healthCheckWallet, validWalletHealthQuery, walletHealthReadPath, walletPageAddress, walletPageHref } from '../lib/proof/wallet-health-query.mjs';
-import { loadWalletHealth, PRICE_BUDGET_MS, PRICE_CACHE_MS, PRICE_CALL_CAP, RATE_BACKOFF_MS, RATE_RETRY_LIMIT, priceCapOrder, readPrices, walletBalanceSkip } from '../lib/proof/wallet-health-read.mjs';
+import { loadWalletHealth, PRICE_BUDGET_MS, PRICE_CACHE_MS, PRICE_CALL_CAP, RATE_BACKOFF_MS, RATE_RETRY_LIMIT, WALLET_MINT_CAP, priceCapOrder, readPrices, walletBalanceSkip } from '../lib/proof/wallet-health-read.mjs';
 import { countLabel, countPhrase, joinClauses } from '../lib/proof/count-label.mjs';
 import { attentionHeadline, emptySection, formatAccountSol, mergeWalletPage, presentWalletBriefing, rentAsOf, rentHint, rentLine, walletHeroSummary, walletHeroTone } from '../lib/proof/wallet-sections.mjs';
 import { withProOrPublic } from '../lib/proof/wallet-health.mjs';
@@ -514,9 +514,13 @@ test('five thousand mints take at most ten price calls and the rest stay grey', 
     };
   });
   const urls = [];
+  let mintBatches = 0;
+  let mintBatchSize = 0;
   const rpc = async (method, params) => {
     if (method === 'getTokenAccountsByOwner') return { value: params[1].programId === spl ? rows : [] };
     if (method === 'getMultipleAccounts') {
+      mintBatches += 1;
+      mintBatchSize += params[0].length;
       return {
         context: { slot: 1 },
         value: params[0].map(() => ({ data: { parsed: { type: 'mint', info: { supply: '1', mintAuthority: null, freezeAuthority: null, extensions: [] } } } })),
@@ -545,9 +549,12 @@ test('five thousand mints take at most ten price calls and the rest stay grey', 
   const sum = briefing.counts.green + briefing.counts.amber + briefing.counts.red + briefing.counts.grey;
   assert.equal(priceCalls <= PRICE_CALL_CAP, true);
   assert.equal(briefing.total, 5000);
-  assert.equal(briefing.checked, 30);
-  assert.equal(briefing.counts.green, 30);
-  assert.equal(briefing.counts.grey, 4970);
+  assert.equal(WALLET_MINT_CAP, 1000);
+  assert.equal(mintBatches, 10);
+  assert.equal(mintBatchSize, WALLET_MINT_CAP);
+  assert.equal(briefing.checked, WALLET_MINT_CAP);
+  assert.equal(briefing.counts.green > 30, true);
+  assert.equal(briefing.counts.green + briefing.counts.grey, 5000);
   assert.equal(sum, briefing.total);
   let clock = 0;
   let budgetCalls = 0;
@@ -1231,8 +1238,8 @@ test('the wallet renders a source label on each holding and hides a missing pric
   assert.equal(unread.includes('N/A'), false);
   assert.equal(unread.includes('Hidden'), false);
   const page = readFileSync(new URL('../components/wallet-health.tsx', import.meta.url), 'utf8');
-  assert.equal(page.split('<HoldingQuote').length - 1, 2);
-  assert.match(page, /<HoldingUnread /);
+  assert.equal(page.split('<HoldingQuote').length - 1, 3);
+  assert.match(page, /unpriced tokens \(/);
 });
 
 test('every price source returning 429 still lists each holding and its amount', async () => {

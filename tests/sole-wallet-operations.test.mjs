@@ -4,7 +4,7 @@ import test, { after, beforeEach } from 'node:test';
 import { encode58 } from '../lib/proof/core.mjs';
 import { sha256 } from '../lib/proof/store.mjs';
 
-const admin = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2';
+const admin = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV';
 const member = 'So11111111111111111111111111111111111111112';
 const origin = 'https://proof.example.test';
 const oldUpdater = 'test-only-former-updater-credential-1234567890';

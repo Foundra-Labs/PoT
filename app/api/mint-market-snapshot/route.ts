@@ -14,7 +14,6 @@ const marketCache = createMintMarketCache();
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const mint = url.searchParams.get('mint') ?? '';
-  const pool = url.searchParams.get('pool') ?? undefined;
   if (!validMintMarketQuery(url.searchParams)) {
     return Response.json({ kind: 'invalid' }, { status: 400, headers });
   }
@@ -22,10 +21,10 @@ export async function GET(request: Request) {
     const store = getStore();
     await enforceRequestRate(store, request, 'mint-market-snapshot', 6, Date.now(), 60_000, env);
     await enforceRequestRate(store, request, 'mint-market-snapshot-day', ipDailyLimits['mint-market-snapshot-day'], Date.now(), 86_400_000, env);
-    const result = await marketCache(pool ? mint + ':' + pool : mint, async () => {
+    const result = await marketCache(mint, async () => {
       await enforceMarketSnapshotDailyRate(store);
       const snapshot = await fetchMintMarket(mint, fetch, Date.now, {
-        pool, proKey: env.POT_COINGECKO_PRO_KEY,
+        proKey: env.POT_COINGECKO_PRO_KEY,
         reservePro: () => enforceMarketAnalystDailyRate(store),
       });
       const { rpcUrl } = settings();

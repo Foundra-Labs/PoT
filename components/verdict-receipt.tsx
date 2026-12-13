@@ -1,5 +1,5 @@
 import { Icon, type IconName } from './ui/pot';
-import { checkSummary } from '@/lib/proof/verdict-receipt.mjs';
+import { checkSummary, evidenceView } from '@/lib/proof/verdict-receipt.mjs';
 import ReceiptMint from './receipt-mint';
 import { ShareCardLink } from './share-card-modal';
 
@@ -36,6 +36,15 @@ function initials(model: VerdictReceiptModel) {
   return letters || '?';
 }
 
+function FigureEvidence({ evidence }: { evidence: string }) {
+  const view = evidenceView(evidence.split(' · ')[0]);
+  if (!view.text && !view.links.length) return null;
+  return <small className="pot-cell__note" style={{ display: 'block', marginTop: 4 }}>
+    {view.text}{view.text && view.links.length ? ' ' : ''}
+    {view.links.map((link, index) => <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{index ? ' ' : ''}{link.label}</a>)}
+  </small>;
+}
+
 /** Evidence-backed receipt. Missing reads stay hidden or say source unavailable. */
 export default function VerdictReceipt({ model, snapshot, saveId }: { model: VerdictReceiptModel; snapshot?: string; saveId?: string | null }) {
   const rows = model.checks.length ? model.checks : model.reasons;
@@ -65,14 +74,14 @@ export default function VerdictReceipt({ model, snapshot, saveId }: { model: Ver
         <div>
           <p>{reason.title}</p>
           <small>
-            {reason.label ? <span className="pot-pill" data-tone={tone}>{reason.label}</span> : null}
+            {reason.label ? <span className="pot-pill" data-tone={tone}>{reason.label === 'Unknown' ? 'Info' : reason.label}</span> : null}
             {reason.thirdParty ? <span className="pot-third-party">third-party</span> : reason.href ? <a className="pot-link" href={reason.href} target="_blank" rel="noopener noreferrer">{reason.id === 'top10' ? 'Solscan' : 'Receipt'}</a> : null}
             {traced ? <span>{traced}</span> : null}
           </small>
         </div>
       </li>;
     })}</ul> : null}
-    {model.figures.length ? <dl className="pot-stats" style={{ ['--n' as string]: String(model.figures.length) }}>{model.figures.map(row => <div key={row.label} className="pot-stat"><span>{row.label}</span><b className="num">{row.value}</b>{row.asOf ? <small className="pot-cell__note">{row.asOf}</small> : null}{row.evidence && (row.label === 'Holders' || row.label === 'Liquidity') ? <small className="pot-cell__note" title={row.evidence} style={{ display: 'block', marginTop: 4 }}>{row.evidence.split(' · ')[0]}</small> : null}</div>)}</dl> : null}
+    {model.figures.length ? <dl className="pot-stats" style={{ ['--n' as string]: String(model.figures.length) }}>{model.figures.map(row => <div key={row.label} className="pot-stat"><span>{row.label}</span><b className="num">{row.value}</b>{row.asOf ? <small className="pot-cell__note">{row.asOf}</small> : null}{row.evidence && (row.label === 'Holders' || row.label === 'Liquidity') ? <FigureEvidence evidence={row.evidence} /> : null}</div>)}</dl> : null}
     <p className="pot-credit">Not investment advice.{(model.credits || []).map(credit => <a key={credit.href} href={credit.href} target="_blank" rel="noopener noreferrer">{' '}{credit.label}</a>)}{' '}Chain facts: Solana RPC.</p>
     <p className="pot-links">
       {model.mint ? <a className="pot-btn pot-btn--brand" href={'/t/' + model.mint}>Open the full check</a> : null}

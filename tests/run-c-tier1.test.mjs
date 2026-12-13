@@ -65,8 +65,10 @@ test('a CoinGecko 429 or timeout leaves chain facts in place', async () => {
     reserved += 1;
     return new Response(JSON.stringify(fixture('token-info-jup.json')), { status: 200 });
   }, Date.now, async () => { const error = new Error('capped'); error.status = 429; throw error; });
-  assert.equal(reserved, 1);
-  assert.equal(capped.tier, 'geckoterminal');
+  assert.equal(reserved, 0);
+  assert.equal(capped.kind, 'limited');
+  assert.match(capped.reason, /analyst budget is used for today/);
+  assert.equal(capped.tier, undefined);
 });
 
 test('authority and top-10 disagreements keep both sources', () => {
@@ -168,7 +170,7 @@ test('show the API labels every CoinGecko figure and the description never rende
     checked: true, recent: false, holderCount: 825272, holderApi: figure.api,
     lp: { status: 'burned', reason: 'LP mint supply is zero.', href: 'https://solscan.io/account/' + pool, slot: 11 },
   });
-  assert.equal(cells.length, 8);
+  assert.equal(cells.length, 6);
   const html = renderToStaticMarkup(createElement(View, {
     name: 'Jupiter', symbol: 'JUP', imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png', initials: 'JU',
     figures: [figure], headline: 'No major flags found in checked evidence', verdictTone: 'safe', verdictLabel: 'Clean',

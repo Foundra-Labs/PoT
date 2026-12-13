@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import LaunchFunding from './launch-funding';
 import { buyerOutcomes } from '@/lib/proof/evidence-visuals.mjs';
-import { creatorHoldingLine, launchIsRecent, launchStatusLine } from '@/lib/proof/scanner-summary.mjs';
+import { creatorHoldingLine, launchEvidenceSettled, launchIsRecent, launchStatusLine } from '@/lib/proof/scanner-summary.mjs';
 import styles from './mint-quick-check.module.css';
 
 type Transaction = { signature: string; slot: number; time?: string | null };
@@ -203,8 +203,8 @@ export default function LiveLaunchReceipt({ mint, symbol = '', auto = false, com
   const archiveId = result?.id && /^[0-9a-f]{64}$/.test(result.id) ? result.id : null;
   const automaticFunding = compact && Boolean(archiveId && result?.buyers.length);
   useEffect(() => {
-    if (native || problem || (result && (!automaticFunding || !launchIsRecent(result.createdAt)))) onComplete?.();
-  }, [native, result, problem, automaticFunding, onComplete]);
+    if (launchEvidenceSettled({ native, problem, result, silent, automaticFunding })) onComplete?.();
+  }, [native, result, problem, silent, automaticFunding, onComplete]);
 
   useEffect(() => { if (result || problem) onAnchor?.(Boolean(result)); }, [result, problem, onAnchor]);
   useEffect(() => { onReceipt?.(result); }, [result, onReceipt]);

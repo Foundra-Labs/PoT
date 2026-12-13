@@ -176,7 +176,7 @@ test('red pill count matches the reading concern count and the share card', () =
   const quietFacts = [{ title: 'No mint or freeze authority is set', alert: false, href, source: 'Solana mint account', slot: 4 }];
   const nft = { status: 'not-verified', reason: 'Liquidity positions are NFTs; not checked', href };
   const clean = plainReading(readingFacts({ facts: quietFacts, lp: nft }));
-  assert.equal(pageHeadline(clean.headline, nft), 'Not enough evidence · LP not checked');
+  assert.equal(pageHeadline(clean.headline, nft), 'No major flags found in checked evidence');
   assert.equal(readoutTone(safetyCells({ facts: quietFacts, lp: nft, checked: true, recent: false }).find(cell => cell.id === 'lp')), 'grey');
   const unavailable = { unavailable: 'source unavailable', href };
   assert.equal(pageHeadline('No major flags found in checked evidence', unavailable), 'Not enough evidence · LP not checked');

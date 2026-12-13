@@ -30,8 +30,16 @@ export async function GET(request: Request) {
     const result = await fetchMarketDepth(mint, pool || undefined, windowKey as '1h' | '24h' | '7d' | '30d', {
       pro: env.POT_COINGECKO_PRO_KEY, demo: env.POT_COINGECKO_DEMO_KEY,
     }, fetch, Date.now, () => enforceMarketAnalystDailyRate(store));
+    if (result.kind === 'limited' && saved?.kind === 'depth' && saved.mint === mint && saved.window === windowKey) {
+      return Response.json({ ...saved, stale: true }, { headers });
+    }
     if (result.kind === 'depth') await store.putState(cacheKey, result).catch(() => {});
-    return Response.json(result, { status: result.kind === 'unavailable' ? 503 : 200, headers });
+    const limited = result.kind === 'limited';
+    const retryMinutes = result.retryMinutes || 1;
+    return Response.json(result, {
+      status: limited ? 429 : result.kind === 'unavailable' ? 503 : 200,
+      headers: limited ? { ...headers, 'Retry-After': String(retryMinutes * 60) } : headers,
+    });
   } catch (error) {
     const limited = (error as { status?: number }).status === 429;
     const retryMinutes = (error as { retryMinutes?: number }).retryMinutes || 1;

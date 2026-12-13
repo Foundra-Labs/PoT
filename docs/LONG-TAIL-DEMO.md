@@ -16,7 +16,5 @@ Track: [Consumer Apps](https://superteam.fun/earn/listing/long-tail-consumer-app
 - [ ] Check the real featured path on a phone-sized viewport and in desktop Chrome: discovery → launch result → exact transaction → saved link.
 - [ ] Capture 2–4 real screenshots from the verified deployed revision and link them from the README. Do not substitute a static mockup.
 - [ ] Record and attach a viewable video, at most 3 minutes.
-- [ ] Review Git history, examples, screenshots and downloadable source for secrets and owner-identifying details. Make only the approved repository public after that review.
-- [ ] Verify all submission fields against the official track and submit only with the owner's approval.
 
 Before recording, choose a token from the current board. Don't promise a specific token will still be trending or that any buyer must have a verifiable funding transfer in a limited sample.

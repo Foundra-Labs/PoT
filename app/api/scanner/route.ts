@@ -8,7 +8,7 @@ import { discoverEarlyPools } from '@/lib/proof/coingecko-onchain.mjs';
 import { mainnetReadEndpoints, readRpc } from '@/lib/proof/rpc-transport.mjs';
 import { solanaBytes } from '@/lib/proof/evidence-packet.mjs';
 import { mintInfoFromAccount, prepareEarlyPools } from '@/lib/proof/early-scanner.mjs';
-import { SCANNER_ATTRIBUTION, SCANNER_CACHE_MS, healthyEarlyRows, scannerAttribution, scannerStatus, topMoverRows } from '@/lib/proof/pro-scanner.mjs';
+import { SCANNER_ATTRIBUTION, SCANNER_CACHE_MS, annotateMoverVerdicts, healthyEarlyRows, scannerAttribution, scannerStatus, topMoverRows } from '@/lib/proof/pro-scanner.mjs';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, max-age=60' };
@@ -34,9 +34,32 @@ async function cached(key: string, load: () => Promise<unknown>) {
   return body;
 }
 
+async function moverAccounts(mints: string[]) {
+  const accounts: Record<string, ReturnType<typeof mintInfoFromAccount>> = {};
+  if (!mints.length) return accounts;
+  const rpcUrl = settings().rpcUrl;
+  for (let index = 0; index < mints.length; index += 100) {
+    const slice = mints.slice(index, index + 100);
+    try {
+      const result = await readRpc('getMultipleAccounts', [slice, { encoding: 'jsonParsed', commitment: 'finalized' }], {
+        endpoints: mainnetReadEndpoints('getMultipleAccounts', rpcUrl), timeoutMs: 8000,
+      });
+      slice.forEach((mint, mintIndex) => {
+        const value = result?.value?.[mintIndex] ?? null;
+        accounts[mint] = mintInfoFromAccount({ context: result?.context, value });
+      });
+    } catch {
+      for (const mint of slice) accounts[mint] = { ok: false, read: 'getMultipleAccounts' };
+    }
+  }
+  return accounts;
+}
+
 async function movers() {
   const feed = await tokenScanner('solana', AbortSignal.timeout(8000));
-  return { tab: 'movers', rows: topMoverRows(feed), attribution: scannerAttribution(feed), asOf: feed.checkedAt };
+  const rows = topMoverRows(feed);
+  const accounts = await moverAccounts(rows.map(row => row.mint).filter(mint => typeof mint === 'string'));
+  return { tab: 'movers', rows: annotateMoverVerdicts(rows, accounts), attribution: scannerAttribution(feed), asOf: feed.checkedAt };
 }
 
 async function early() {

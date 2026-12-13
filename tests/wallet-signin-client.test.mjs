@@ -9,7 +9,7 @@ const source = `import { advanceWalletSessionRevision, bindSignedWalletProvider,
   + workspace.slice(workspace.indexOf('export async function walletApi'), workspace.indexOf('function save('));
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { walletApi } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
-const first = '3gdLnLa7NDexMhS8fo3jEwZ4AVuG1GLwr6zd4heCDoD2', second = 'So11111111111111111111111111111111111111112';
+const first = '3qywYFmCbouvC2EDKbe7FSDxgjYFPcJ1V2nYtSvKAmCV', second = 'So11111111111111111111111111111111111111112';
 const next = () => new Promise(resolve => setImmediate(resolve));
 function browser(t) {
   const descriptors = new Map(['window', 'fetch'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));

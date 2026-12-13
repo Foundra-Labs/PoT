@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   }
   try {
     const store = getStore();
-    await enforceRequestRate(store, request, 'holders', 8, Date.now(), 60_000, env);
+    await enforceRequestRate(store, request, 'holders', 30, Date.now(), 60_000, env);
     await enforceRequestRate(store, request, 'holders-day', ipDailyLimits['holders-day'], Date.now(), 86_400_000, env);
     const { rpcUrl } = settings();
     const result = await loadHolderMap(mint, {
@@ -26,10 +26,15 @@ export async function GET(request: Request) {
       reservePro: () => enforceMarketAnalystDailyRate(store),
       read: (method: string, params: unknown[]) => readRpc(method, params, {
         endpoints: mainnetReadEndpoints(method, rpcUrl),
-        signal: AbortSignal.timeout(1200), timeoutMs: 1000, maxAttempts: 1,
+        signal: AbortSignal.timeout(3200), timeoutMs: 3000, maxAttempts: 1,
       }),
     });
-    return Response.json(result, { status: result.kind === 'unavailable' ? 503 : 200, headers });
+    const limited = result.kind === 'limited';
+    const retryMinutes = result.retryMinutes || 1;
+    return Response.json(result, {
+      status: limited ? 429 : result.kind === 'unavailable' ? 503 : 200,
+      headers: limited ? { ...headers, 'Retry-After': String(retryMinutes * 60) } : headers,
+    });
   } catch (error) {
     const limited = (error as { status?: number }).status === 429;
     const retryMinutes = (error as { retryMinutes?: number }).retryMinutes || 1;

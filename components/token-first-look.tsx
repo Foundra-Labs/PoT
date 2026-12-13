@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiCaption, ShowApiButton, cellProvider, figureKeyForCell, hideMeasured, labelledStatus, measuredValue } from '@/lib/proof/api-sources.mjs';
+import { uniqueCreditLabels } from '@/lib/proof/mint-header.mjs';
 import { COINGECKO_CREDIT, GECKOTERMINAL_CREDIT } from '@/lib/proof/token-info.mjs';
 import { ShareCardLink } from './share-card-modal';
 import { Card, CardHead, Credit, Gauge, Icon, Pill, RiskBar, type Tone } from './ui/pot';
 import { clusterAsOfLabel } from '@/lib/proof/holder-cluster.mjs';
-import { claimTone, designTone, toneCounts, toneLabel } from '@/lib/proof/readout.mjs';
+import { claimTone, designTone, lpUnreadNote, toneCounts, toneLabel } from '@/lib/proof/readout.mjs';
 import styles from './mint-quick-check.module.css';
 
 type Figure = { label: string; value: string; href?: string | null; credit?: string | null; api?: string | null; source?: string; asOf?: string | null; captionAsOf?: string | null; warning?: { tone: string; label: string } | null; figureKey?: string | null; provider?: string | null; readStatus?: string | null };
@@ -35,7 +36,7 @@ const LABELS: Record<string, string> = {
 
 function lpWord(value: string | null) {
   if (!value) return null;
-  if (/liquidity positions are nfts/i.test(value)) return 'Not read';
+  if (/liquidity positions are nfts|concentrated-liquidity pool/i.test(value)) return 'Concentrated-liquidity pool (NFT positions)';
   if (/not checked/i.test(value)) return 'Not checked';
   if (value === 'burned' || value === 'locked' || value === 'withdrawable' || value === 'withdrawn') return value.slice(0, 1).toUpperCase() + value.slice(1);
   return value;
@@ -69,6 +70,40 @@ function HeroStrip({ strip }: { strip: Strip; tone: Tone }) {
       {rest > 0 ? <i style={{ flex: rest }} /> : null}
     </div>
     <div className="pot-barstrip__key"><span style={{ color: 'var(--tone)' }}>{lead.pct}%</span><span>Largest LP holder</span></div>
+  </div>;
+}
+
+function ConcentrationSvg({ percent }: { percent: number }) {
+  const width = Math.max(0, Math.min(100, percent));
+  return <svg className="pot-svgbar" viewBox="0 0 320 36" role="img" aria-label={'Top 10 holders ' + percent + ' percent'}>
+    <rect x="0" y="12" width="320" height="12" rx="6" fill="rgba(236,244,238,.08)" />
+    <rect x="0" y="12" width={(320 * width / 100).toFixed(2)} height="12" rx="6" fill="var(--tone)" />
+    <line x1="64" y1="6" x2="64" y2="30" stroke="rgba(236,244,238,.45)" />
+    <line x1="160" y1="6" x2="160" y2="30" stroke="rgba(236,244,238,.55)" />
+    <text x="64" y="8" fill="rgba(236,244,238,.7)" fontSize="8" textAnchor="middle">20</text>
+    <text x="160" y="8" fill="rgba(236,244,238,.7)" fontSize="8" textAnchor="middle">50</text>
+  </svg>;
+}
+
+function CheckMeter({ clean, info, concern, watch, unread }: { clean: number; info: number; concern: number; watch: number; unread: number }) {
+  const parts = [
+    ['safe', 'Clean', clean],
+    ['idle', 'Info', info],
+    ['risk', 'Concern', concern],
+    ['watch', 'Watch', watch],
+    ['idle', 'Not read', unread],
+  ] as const;
+  const total = parts.reduce((sum, [, , count]) => sum + count, 0);
+  const label = parts.map(([, word, count]) => count + ' ' + word).join(', ');
+  return <div className="pot-checkmeter" role="img" aria-label={label}>
+    <div className="pot-checkmeter__bar">
+      {(total ? parts : [['idle', 'Not read', 1] as const]).filter(([, , count]) => count > 0).map(([tone, word, count]) => (
+        <i key={word} data-tone={tone} style={{ flexGrow: count }} />
+      ))}
+    </div>
+    <div className="pot-checkmeter__chips">
+      {parts.map(([, word, count]) => <span key={word} className="pot-checkmeter__chip"><b className="num">{count}</b>{word}</span>)}
+    </div>
   </div>;
 }
 
@@ -140,7 +175,7 @@ function figureText(figure: Figure) {
 }
 
 export default function TokenFirstLook({
-  mint = '', name, symbol, imageUrl, initials, figures, headline, verdictTone, verdictLabel, hideSentence = false, reasons, advice, cells, apiOn, onToggle, disagreements, gt, header, hero, strip = null, split = null, checkedAt, labelsOn = false, onLabelsToggle,
+  mint = '', name, symbol, imageUrl, initials, figures, headline, verdictTone, verdictLabel, hideSentence = false, reasons, advice, cells, apiOn, onToggle, disagreements, gt, header, hero, strip = null, split = null, checkedAt, labelsOn = false, onLabelsToggle, coverage = [],
 }: {
   mint?: string; name: string; symbol: string; imageUrl: string | null; initials: string;
   figures: Figure[]; headline: string; verdictTone: Tone; verdictLabel: string; hideSentence?: boolean; reasons: Reason[]; advice: string;
@@ -152,6 +187,7 @@ export default function TokenFirstLook({
   strip?: Strip;
   split?: Split;
   checkedAt?: string | null;
+  coverage?: string[];
 }) {
   const [copied, setCopied] = useState('');
   const [openWhy, setOpenWhy] = useState('');
@@ -185,6 +221,7 @@ export default function TokenFirstLook({
   const shownInitials = header?.initials ?? (initials || null);
   const counts = toneCounts(cells);
   const info = cells.filter(item => toneLabel(item) === 'Info').length;
+  const unreadChecks = cells.filter(item => !item.value && item.gap === 'failed').length;
   const tone = asTone(verdictTone);
   const sources = [
     ...figures.filter(figure => figure.api).map(figure => ({ label: figure.label, api: figure.api as string })),
@@ -195,6 +232,8 @@ export default function TokenFirstLook({
   const change = figures.find(figure => figure.label === '24h change');
   const stats = figures.filter(figure => figure !== price && figure !== change && figure.value);
   const ordered = [...cells].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+  const coverageNotes = coverage.filter(line => line);
+  const topShare = shareOf(ordered.find(item => item.id === 'top10')?.value || null);
   const checked = checkedAt && Number.isFinite(Date.parse(checkedAt))
     ? new Date(checkedAt).toISOString().slice(11, 16) + ' UTC'
     : '';
@@ -209,15 +248,21 @@ export default function TokenFirstLook({
       setCopied(id);
     } catch { setCopied(''); }
   }
-  const creditLine = (group: string) => (header?.credits || []).filter(row => row.group === group).map(row => (
-    <Credit key={group + row.id}><a href={row.href} {...external}>{row.label}</a></Credit>
-  ));
+  const sourceCredits = uniqueCreditLabels([
+    ...(header?.credits || []),
+    ...figures.flatMap(figure => {
+      const credit = figure.credit;
+      if (!credit || !creditHref(credit) || (header?.credits || []).some(row => row.label === credit)) return [];
+      return [{ label: credit, href: creditHref(credit) }];
+    }),
+  ]);
   const shareCredits = [COINGECKO_CREDIT, GECKOTERMINAL_CREDIT]
     .filter(credit => figures.some(figure => figure.credit === credit) || gt?.attribution === credit)
     .map(label => ({ label, href: creditHref(label) }));
   const caption = (figure: Figure) => <ApiCaption on={labelsOn} figureKey={figure.figureKey} provider={figure.provider} asOf={figure.captionAsOf || figure.asOf} status={figure.readStatus} />;
-  return <div className={styles.firstLook + ' pot-stack'} data-first-look="1">
-    <Card className="pot-id">
+  const kpiCount = stats.length + (price?.value ? 1 : 0) + (change?.value ? 1 : 0) + (gt ? 1 : 0);
+  return <div className={styles.firstLook + ' pot-stack pot-terminal'} data-first-look="1">
+    <Card className="pot-id pot-id--bar">
       <div className="pot-api-bar"><ShowApiButton on={labelsOn} onToggle={onLabelsToggle} /></div>
       <div className="pot-id__row">
         {shownImage ? <img className="pot-avatar" src={shownImage} alt="" width={56} height={56} /> : shownInitials ? <span className="pot-avatar" style={{ background: 'linear-gradient(135deg,#1A2E24,#2A4A38)', color: '#EEF4EF' }} aria-hidden="true">{shownInitials}</span> : null}
@@ -234,13 +279,12 @@ export default function TokenFirstLook({
         {header?.address ? <a className="pot-chip" href={header.address.href} {...external}>Solscan<Icon name="external" /></a> : null}
         {mint ? <ShareCardLink mint={mint} tokenName={shownName || shownSymbol || ''} label={verdictLabel} credits={shareCredits}>Share card</ShareCardLink> : null}
       </div> : null}
+      {kpiCount > 0 ? <div className="pot-kpis">
       {price?.value || change?.value ? <div className="pot-price">
-        {price?.value ? <b className="num" data-cg-figure={price.source === 'coingecko' ? price.label : undefined} data-chain-figure={price.source === 'chain' ? price.label : undefined} data-api-label={price.api || undefined}>{hideMeasured(price.value, price.readStatus) ? figureText(price) : price.href ? <a href={price.href} {...external}>{price.value}</a> : price.value}</b> : null}
-        {change?.value ? <span data-cg-figure={change.source === 'coingecko' ? change.label : undefined} data-api-label={change.api || undefined}>{hideMeasured(change.value, change.readStatus) ? figureText(change) : <ChangeMark value={change.value} />}</span> : null}
-        {price ? caption(price) : null}
-        {change ? caption(change) : null}
+        {price?.value ? <div className="pot-stat"><span>Price</span><b className="num" data-cg-figure={price.source === 'coingecko' ? price.label : undefined} data-chain-figure={price.source === 'chain' ? price.label : undefined} data-api-label={price.api || undefined}>{hideMeasured(price.value, price.readStatus) ? figureText(price) : price.href ? <a href={price.href} {...external}>{price.value}</a> : price.value}</b>{caption(price)}</div> : null}
+        {change?.value ? <div className="pot-stat"><span>{change.label}</span><span data-cg-figure={change.source === 'coingecko' ? change.label : undefined} data-api-label={change.api || undefined}>{hideMeasured(change.value, change.readStatus) ? figureText(change) : <ChangeMark value={change.value} />}</span>{caption(change)}</div> : null}
       </div> : null}
-      {stats.length > 0 ? <dl className="pot-stats" style={{ ['--n' as string]: String(stats.length) }}>
+      {stats.length > 0 || gt ? <dl className="pot-stats" style={{ ['--n' as string]: String(Math.max(stats.length + (gt ? 1 : 0), 1)) }}>
         {stats.map(figure => {
           const failedNumber = hideMeasured(figure.value, figure.readStatus);
           const numeric = !failedNumber && measuredValue(figure.value);
@@ -252,12 +296,11 @@ export default function TokenFirstLook({
             {figure.warning ? <Pill tone={asTone(figure.warning.tone)} label={figure.warning.label} /> : null}
           </div>;
         })}
+        {gt ? <div className="pot-stat" data-cg-figure="GeckoTerminal trust score" data-api-label={gt.api || undefined}><span>Trust score</span><b className="num">{gt.score}</b></div> : null}
       </dl> : null}
+      </div> : null}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        {creditLine('identity')}
-        {creditLine('account')}
-        {creditLine('links')}
-        {[...new Set(figures.map(figure => figure.credit).filter((credit): credit is string => Boolean(credit && creditHref(credit) && !(header?.credits || []).some(row => row.label === credit))))].map(credit => <Credit key={credit}><a href={creditHref(credit)} {...external}>{credit}</a></Credit>)}
+        {sourceCredits.map(row => <Credit key={row.label}>{row.href ? <a href={row.href} {...external}>{row.label}</a> : row.label}</Credit>)}
       </div>
       {header?.notices?.length ? <p className="pot-cell__note">source unavailable</p> : null}
     </Card>
@@ -271,35 +314,40 @@ export default function TokenFirstLook({
           {hero.unit && hero.unit !== '%' ? <span className="pot-hero__unit">{hero.unit}</span> : null}
         </div> : heroTone === 'safe' ? <div className="pot-hero__clean" data-tone="safe"><Icon name="safe" /></div> : null}
         <h2 className="pot-hero__title">{heroTitle}</h2>
+        {topShare !== null ? <ConcentrationSvg percent={topShare} /> : null}
         {hero?.sentence && hero.sentence !== heroTitle && !(hideSentence && hero.sentence === headline) ? <p className="pot-hero__sentence">{hero.sentence}</p> : null}
+        {reasons.length > 0 ? <ul className="pot-reasons">
+          {reasons.slice(0, 3).map(reason => {
+            const reasonTone = asTone(reason.tone);
+            const links = reasonHrefs(reason);
+            return <li key={reason.title} className="pot-reason pot-rise" data-tone={reasonTone}>
+              <span className="pot-reason__ico"><Icon name={reasonTone === 'safe' || reasonTone === 'watch' || reasonTone === 'risk' ? reasonTone : 'idle'} /></span>
+              <div>
+                <p>{reasonText(reason)}</p>
+                <small>{reason.proof === 'third-party' ? <span className="pot-third-party">third-party · {reason.thirdParty}</span> : reason.href ? <a className="pot-link" href={reason.href} {...external}>{links.length > 1 ? 'Account' : 'Receipt'}<Icon name="external" /></a> : <span>source unavailable</span>}{reason.proof === 'third-party' ? null : links.filter(href => href !== reason.href).map(href => <a key={href} className="pot-link" href={href} {...external}>Account<Icon name="external" /></a>)}</small>
+              </div>
+            </li>;
+          })}
+        </ul> : null}
         <HeroStrip strip={strip} tone={heroTone} />
         {advice || figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? <p className="pot-credit">{[...new Set(figures.map(row => row.credit).filter((credit): credit is string => credit === COINGECKO_CREDIT || credit === GECKOTERMINAL_CREDIT))].map((credit, index) => <span key={credit}>{index ? ' · ' : null}<a href={creditHref(credit)} {...external}>{credit}</a></span>)}{(figures.some(row => row.credit === COINGECKO_CREDIT || row.credit === GECKOTERMINAL_CREDIT) ? ' · ' : '') + 'Solana RPC' + (advice ? ' · ' + advice : '')}</p> : null}
       </Card>
       <Card>
         <CardHead title="Risk summary" icon="shield" aside={counts.red + counts.amber + counts.green > 0 ? <span className="pot-eyebrow">{counts.red + counts.amber + counts.green} checks</span> : null} />
         <RiskBar counts={{ risk: counts.red, watch: counts.amber, safe: counts.green, idle: Math.max(0, counts.grey - info) }} />
-        {reasons.length > 0 ? <>
-          <h3 className="pot-eyebrow" style={{ margin: '18px 0 10px' }}>Top reasons</h3>
-          <ul className="pot-reasons">
-            {reasons.slice(0, 3).map(reason => {
-              const tone = asTone(reason.tone);
-              const links = reasonHrefs(reason);
-              return <li key={reason.title} className="pot-reason pot-rise" data-tone={tone}>
-                <span className="pot-reason__ico"><Icon name={tone === 'safe' || tone === 'watch' || tone === 'risk' ? tone : 'idle'} /></span>
-                <div>
-                  <p>{reasonText(reason)}</p>
-                  <small>{reason.proof === 'third-party' ? <span className="pot-third-party">third-party · {reason.thirdParty}</span> : reason.href ? <a className="pot-link" href={reason.href} {...external}>{links.length > 1 ? 'Account' : 'Receipt'}<Icon name="external" /></a> : <span>source unavailable</span>}{reason.proof === 'third-party' ? null : links.filter(href => href !== reason.href).map(href => <a key={href} className="pot-link" href={href} {...external}>Account<Icon name="external" /></a>)}</small>
-                </div>
-              </li>;
-            })}
+        <CheckMeter clean={counts.green} info={info} concern={counts.red} watch={counts.amber} unread={unreadChecks} />
+        {visible.length > 0 ? <details className="pot-checks">
+          <summary>Checks</summary>
+          <ul>
+            {visible.map(item => <li key={item.id}><b>{toneLabel(item)}</b><span>{item.label}</span></li>)}
           </ul>
-        </> : null}
+        </details> : null}
       </Card>
     </div>
 
     <Card>
       <CardHead title="Safety checks" icon="shield" aside={<button ref={triggerRef} type="button" className="pot-btn pot-btn--sm" aria-pressed={apiOn} onClick={onToggle}>Sources</button>} />
-      <div className="pot-safety" role="list" aria-label="Safety checks">
+      <div className="pot-safety pot-evidence" role="list" aria-label="Safety checks">
         {visible.map(item => {
           const tone = asTone(designTone(item));
           const wide = item.id === 'lp' || item.id === 'top10';
@@ -307,14 +355,24 @@ export default function TokenFirstLook({
           const word = toneLabel(item);
           const labelKey = item.id.startsWith('token2022') ? 'token2022' : item.id;
           const shownValue = item.id === 'lp' ? lpWord(item.value) : item.value;
-          const note = item.reason || (item.id === 'lp' && item.value && item.value !== shownValue ? item.value : null);
+          const note = item.reason || lpUnreadNote(item) || (item.id === 'lp' && item.value && item.value !== shownValue ? item.value : null);
           const gaugeTone = item.id === 'top10' && item.onChain && largest && designTone(largest) === 'risk' ? 'risk' : tone;
-          const pillLabel = item.thirdParty || word === 'Unknown' ? 'Unknown' : (item.id === 'top10' && share !== null && word === 'Not checked' ? 'Unknown' : (item.id === 'top10' && gaugeTone === 'risk' ? 'Concern' : word));
+          const pillLabel = item.thirdParty ? 'Info' : (item.id === 'top10' && gaugeTone === 'risk' ? 'Concern' : word);
           return <div key={item.id} role="listitem" className={'pot-cell pot-rise' + (wide ? ' pot-cell--wide is-wide' : '')} data-tone={item.id === 'top10' ? gaugeTone : tone} style={{ ['--i' as string]: String(Math.min(7, visible.indexOf(item))) }}>
             <div className="pot-cell__top"><span className="pot-cell__ico"><Icon name={tone === 'idle' && pillLabel === 'Info' ? 'info' : (item.id === 'top10' ? gaugeTone : tone)} /></span><span style={{ minWidth: 0 }}>{item.thirdParty ? item.label : (LABELS[labelKey] || item.label)}</span></div>
             {shownValue && !hideMeasured(shownValue, item.gap === 'failed' ? 'unavailable' : '') ? <div className="pot-cell__value">{item.href && item.id !== 'lp' ? <a href={item.href} {...external}>{shownValue}</a> : shownValue}</div> : null}
             {item.id === 'lp' && (item.ladder || !shownValue || shownValue === 'Not checked') ? <LpLadder ladder={item.ladder} tone={tone} /> : null}
-            {share !== null ? <Gauge percent={share} tone={gaugeTone} caption={'Top 10 holders ' + share + ' percent'} /> : null}
+            {share !== null ? <>
+              <div className="pot-concentration" role="img" aria-label={'Top 10 holders ' + share + ' percent'}>
+                <div className="pot-concentration__track">
+                  <i data-tone={gaugeTone} style={{ width: Math.max(0, Math.min(100, share)) + '%' }} />
+                  <span className="pot-concentration__mark" style={{ left: '20%' }} />
+                  <span className="pot-concentration__mark pot-concentration__mark--risk" style={{ left: '50%' }} />
+                </div>
+                <p className="pot-concentration__key"><b className="num">{share}%</b><span>Top 10 · watch 20 · concern 50</span></p>
+              </div>
+              <Gauge percent={share} tone={gaugeTone} caption={'Top 10 holders ' + share + ' percent'} />
+            </> : null}
             {item.id === 'top10' && split && split.wallets >= 0 && split.programs >= 0 ? <>
               <div className="pot-split" aria-hidden="true"><i style={{ flex: Math.max(split.wallets, 0.01), background: 'var(--pot-watch)' }} /><i style={{ flex: Math.max(split.programs, 0.01), background: 'var(--pot-type-program)' }} /></div>
               <p className="pot-cell__note"><b style={{ color: 'var(--pot-text)' }}>{split.wallets}%</b> in wallets, <b style={{ color: 'var(--pot-text)' }}>{split.programs}%</b> in pool and program accounts.</p>
@@ -335,6 +393,7 @@ export default function TokenFirstLook({
           </div>;
         })}
       </div>
+      {coverageNotes.length ? <p className="pot-cell__note">Coverage. {coverageNotes.join(' ')}</p> : null}
     </Card>
 
     {gt ? <Card>

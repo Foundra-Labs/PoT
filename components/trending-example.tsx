@@ -60,21 +60,24 @@ export function TrendingSection({ snapshot, failed = false, disabled, onCheck }:
       <h2 id="trending-home-title" className="pot-card__title"><svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7h6v6" /><path d="m22 7-8.5 8.5-5-5L2 17" /></svg>Trending on Solana</h2>
       <span className="pot-eyebrow">Past hour</span>
     </div>
-    {snapshot ? <div className="pot-list">{snapshot.picks.filter(pick => !profaneTrendName(pick.name, pick.symbol)).map(pick => {
+    {snapshot ? <div className="pot-list pot-bento">{snapshot.picks.filter(pick => !profaneTrendName(pick.name, pick.symbol)).map(pick => {
       const age = ageOf(pick.createdAt);
       const meta = ['Pool reserve ' + compact.format(pick.liquidityUsd), age ? 'Age ' + age : ''].filter(Boolean).join(' · ');
       const price = priceText(pick.priceUsd);
-      const initials = (pick.symbol || pick.name || '?').slice(0, 2).toUpperCase();
+      const symbol = pick.symbol || pick.name || '';
+      const initials = (symbol || '?').slice(0, 2).toUpperCase();
+      const named = pick.name && pick.symbol && pick.name !== pick.symbol ? pick.name : '';
       return <a className="pot-row pot-trend" href={'/t/' + pick.mint} key={pick.mint} onClick={event => {
         if (disabled || Date.now() >= snapshot.expiresAt) return;
         event.preventDefault();
         onCheck({ ...pick, source: snapshot.source, observedAt: snapshot.observedAt });
       }}>
-        {pick.imageUrl ? <img className="pot-avatar" src={pick.imageUrl} alt="" width={44} height={44} /> : <span className="pot-avatar" aria-hidden="true">{initials}</span>}
-        <span><b>{pick.name || pick.symbol}{pick.symbol ? <small> {pick.symbol}</small> : null}</b>{meta ? <span style={{ color: 'var(--pot-text-3)', fontSize: '12.5px' }}>{meta}</span> : null}</span>
-        <span style={{ display: 'grid', justifyItems: 'end', gap: 2 }}>
-          {price ? <b className="num" style={{ fontSize: 15 }}>{price}</b> : null}
-          {pick.change1h !== null && Number(pick.change1h.toFixed(1)) !== 0 ? <span className={pick.change1h < 0 ? 'pot-delta pot-down' : 'pot-delta pot-up'} style={{ fontSize: 12.5 }}>{pick.change1h < 0 ? down : up}{Math.abs(pick.change1h).toLocaleString('en-US', { maximumFractionDigits: 1 })}%</span> : pick.change1h !== null ? <span className="pot-delta" style={{ fontSize: 12.5, color: 'var(--pot-text-3)' }}>0%</span> : null}
+        {pick.imageUrl ? <img className="pot-avatar pot-trend__mark" src={pick.imageUrl} alt="" width={44} height={44} /> : <span className="pot-avatar pot-trend__mark" aria-hidden="true">{initials}</span>}
+        <span className="pot-trend__id"><b>{symbol || pick.name}</b>{named ? <small>{named}</small> : null}{meta ? <span className="pot-trend__meta">{meta}</span> : null}</span>
+        <span className="pot-trend__px">
+          {price ? <b className="num pot-trend__price">{price}</b> : null}
+          {pick.change1h !== null && Number(pick.change1h.toFixed(1)) !== 0 ? <span className={pick.change1h < 0 ? 'pot-delta pot-down' : 'pot-delta pot-up'}>{pick.change1h < 0 ? down : up}{Math.abs(pick.change1h).toLocaleString('en-US', { maximumFractionDigits: 1 })}%</span> : pick.change1h !== null ? <span className="pot-delta">0%</span> : null}
+          <span className="pot-trend__go">Check →</span>
         </span>
       </a>;
     })}</div> : null}
@@ -82,8 +85,9 @@ export function TrendingSection({ snapshot, failed = false, disabled, onCheck }:
   </section>;
 }
 
-export default function TrendingExample({ onCheck, onLead, disabled }: {
-  onCheck: (selection: TrendingSelection) => void; onLead?: (pick: { mint: string; symbol: string }) => void; disabled: boolean;
+export default function TrendingExample({ onCheck, onLead, onStatus, disabled }: {
+  onCheck: (selection: TrendingSelection) => void; onLead?: (pick: { mint: string; symbol: string }) => void;
+  onStatus?: (status: 'ready' | 'unavailable') => void; disabled: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<Featured | null>(null);
   const [failed, setFailed] = useState(false);
@@ -99,15 +103,17 @@ export default function TrendingExample({ onCheck, onLead, disabled }: {
         if (!response.ok || !isFeatured(data)) {
           setSnapshot(null);
           setFailed(true);
+          onStatus?.('unavailable');
           return;
         }
         setFailed(false);
         setSnapshot(data);
+        onStatus?.('ready');
         const lead = data.picks[0];
         if (lead) onLead?.({ mint: lead.mint, symbol: lead.symbol || lead.name });
-        expiry = setTimeout(() => { setSnapshot(null); setFailed(true); }, data.expiresAt - Date.now());
+        expiry = setTimeout(() => { setSnapshot(null); setFailed(true); onStatus?.('unavailable'); }, data.expiresAt - Date.now());
       } catch {
-        if (!stop.signal.aborted) { setSnapshot(null); setFailed(true); }
+        if (!stop.signal.aborted) { setSnapshot(null); setFailed(true); onStatus?.('unavailable'); }
       }
     }
     const start = setTimeout(() => { void load(); }, 0);

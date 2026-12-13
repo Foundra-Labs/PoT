@@ -249,3 +249,18 @@ test('a broken credit ledger is null, and the free and bot pages follow the data
   assert.match(menu, /<a class="btn btn--x btn--lg" role="menuitem" href="\/api\/auth\/x">/);
   assert.equal(menu.includes('prefetch'), false);
 });
+
+test('an active Pro pass does not show the Starter daily-check line', () => {
+  const checks = { limit: 3, left: 3, resetsAt: new Date().toISOString() };
+  const shared = {
+    signedIn: true, credits: { balance: 4 }, freeChecks: checks,
+    account: { displayName: 'proofoftouch', createdAt: '2026-01-01T00:00:00.000Z' },
+    identities: { x: { handle: 'proofoftouch' }, wallets: [] }, receipts: [],
+  };
+  const pro = accountPageHtml({ ...shared, plan: { tier: 'Pro', daysLeft: 12, totalDays: 30, passEndsAt: '2026-12-24T00:00:00.000Z', stackedPasses: 1 } });
+  assert.match(pro, /Pro covers your health checks\./);
+  assert.equal(pro.includes('Your first 3 health checks each day are on us.'), false);
+  const starter = accountPageHtml({ ...shared, plan: { tier: 'Free', daysLeft: 0, totalDays: 0, passEndsAt: null, stackedPasses: 0 } });
+  assert.match(starter, /Your first 3 health checks each day are on us\. The Scanner is part of Pro\./);
+  assert.equal(starter.includes('Pro covers your health checks.'), false);
+});

@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const cacheKey = 'token-search:v1:' + query.toLowerCase();
     const saved = await store.getState(cacheKey).catch(() => null);
     const savedAt = Date.parse(saved?.fetchedAt || '');
-    if (saved?.kind === 'matches' && saved.query?.toLowerCase() === query.toLowerCase() && Number.isFinite(savedAt) && Date.now() - savedAt < 60_000) {
+    if (saved?.kind === 'matches' && saved.query?.toLowerCase() === query.toLowerCase() && Number.isFinite(savedAt) && Date.now() - savedAt < 300_000) {
       return Response.json(saved, { headers });
     }
     const result = await fetchTokenSearch(query, { pro: env.POT_COINGECKO_PRO_KEY, demo: env.POT_COINGECKO_DEMO_KEY }, fetch, Date.now, () => enforceMarketAnalystDailyRate(store));
