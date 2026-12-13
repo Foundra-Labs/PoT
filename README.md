@@ -2,34 +2,42 @@
 
 # Proof of Touch: Solana Rug Check, With Receipts
 
-Proof of Touch checks a Solana token against live chain, market, and exact-mint social evidence. The reading is deterministic. A plain-English explanation can follow it, and that explanation does not change the reading.
+A trending token can trade in several pools. Proof of Touch lets you follow one Solana mint from discovery to a source-linked verdict, see what could not be checked and save a dated receipt. You can do this signed out, without connecting a wallet or paying.
 
-Open [proofoftouch.com](https://proofoftouch.com/). Paste a mint, or open `/t/<mint>` or `/?mint=<mint>`. No wallet is required.
+1. Open [Trending on Solana](https://proofoftouch.com/?api=1). Check the provider and observation time, then pick a token. You can also paste the exact mint or open `/t/<mint>` directly.
+2. Compare the full mint address with the linked Solana account. Look for a chain fact you can verify and a check whose coverage is limited. A missing observation stays unknown.
+3. Open the verdict receipt, choose **Save dated receipt**, then reopen the resulting link in a new tab. A separate launch receipt is available when the app can archive a launch sample.
+
+[Reviewer walkthrough](docs/LONG-TAIL-DEMO.md) · [Run locally](#run-locally) · [What each receipt proves](#receipts) · [Source layout](docs/REPOSITORY.md)
+
+This walkthrough covers the [December 12 public source export](https://github.com/Foundra-Labs/PoT/commit/82c6fae7ca9c4e967212cfa95c461966b7cea0d7) (`b44152c6`). The hosted app can change between exports. When comparing a recording with this checkout, record `git rev-parse HEAD` and the hosted page’s `data-alpha-release` separately.
+
+The reading follows deterministic rules. An optional explanation cannot change it. A result describes the evidence checked and carries no guarantee about a token’s safety or price.
 
 ## What a check looks like
 
 ![Homepage search and the past-hour Solana trending row, credited to the CoinGecko API](docs/screenshots/home-discovery.png)
 
-The homepage search and the live trending row.
+The homepage identifies the source of the trending row and the time of observation.
 
 ![Token health verdict for Jupiter (JUP), with the holder evidence and CoinGecko and Solana RPC credits](docs/screenshots/token-health.png)
 
-A token check opened from that trending row: the verdict, the evidence behind it, and the source credits.
-
-![Wallet health page, signed out, with the example briefing beside the address form](docs/screenshots/wallet-briefing.png)
-
-Wallet health before a wallet is checked. The example card is the layout only. Pasting an address runs the briefing on this same page.
+The verdict for Jupiter (JUP) links to the evidence behind it and identifies the sources.
 
 ![Dated Jupiter (JUP) receipt with the verdict, evidence links, and the CoinGecko API credit](docs/screenshots/dated-receipt.png)
 
 A dated receipt saved from that token. The snapshot keeps the verdict, the evidence links, and the CoinGecko API credit.
 
+![Wallet health page, signed out, with the example briefing beside the address form](docs/screenshots/wallet-briefing.png)
+
+Wallet health is a separate feature. The example card shows the layout before a user supplies a public address.
+
 ## How CoinGecko API is used
 
 | Endpoint | What it drives on screen | Cache | Plan |
 | --- | --- | --- | --- |
-| `/onchain/networks/solana/trending_pools` | Homepage trending row and the third example chip | Short shared cache on the Worker | Analyst, with a public fallback |
-| `/onchain/networks/solana/tokens/{mint}/pools` | Price, 24h change, liquidity, and pool age | 60 seconds | Analyst, then GeckoTerminal, then DEX Screener |
+| `/onchain/networks/solana/trending_pools` | Homepage trending row | Short shared cache on the Worker | Analyst, with a public fallback |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Price, 24h change, candidate pools and pool age | 60 seconds | Analyst, then GeckoTerminal, then DEX Screener |
 | `/onchain/networks/solana/tokens/{mint}/info` | Name, logo, holder count, GT score, authority cross-check | 5 minutes | Analyst, then public GeckoTerminal |
 | `/onchain/networks/solana/tokens/{mint}/top_holders` | Holder map and the concentration fallback when `getTokenLargestAccounts` fails | 5 minutes | Analyst. Public GeckoTerminal returns 401 for holders |
 | `/onchain/search/pools` | Name and ticker search. The page does not auto-pick | 60 seconds | Analyst, then public GeckoTerminal |
@@ -37,9 +45,13 @@ A dated receipt saved from that token. The snapshot keeps the verdict, the evide
 | `/onchain/networks/solana/pools/{pool}/trades` | Recent trades | 5 minutes | Analyst, public fallback |
 | `/onchain/networks/solana/trending_pools` | Whether the token is on the trending list | 5 minutes | Analyst, public fallback |
 
-A figure is credited from the host that served it. CoinGecko Pro is "Data by CoinGecko API" and links to https://www.coingecko.com/en/api. A public GeckoTerminal response is "On-chain data provided by GeckoTerminal" and links to https://www.geckoterminal.com. Turn on "Show the API" (`?api=1`) to see the endpoint, fetch time, and cache age beside each figure.
+Read the credit beside each observation. [Data by CoinGecko API](https://www.coingecko.com/en/api) identifies CoinGecko reads. Public fallback data carries its own source, including [GeckoTerminal](https://www.geckoterminal.com/). Turn on **Show the API** (`?api=1`) for endpoint and timing details where available.
 
-CoinGecko Analyst powers the Solana one-hour trending list and the exact-pool market snapshot. The app takes the base mint and pool address from the provider rather than matching a ticker. The token check reads and caches by mint, so the home page, the token page, and the saved receipt read the same pool and show the same verdict and liquidity. Each observation shows its source and check time. A named fallback is not labeled as CoinGecko. Recent results are shared, and cold reads are capped.
+### One mint can have several pools
+
+The trending row identifies a **discovery pool** and its base mint. The market check uses that mint to select an **evaluated pool** from eligible results. It prefers an approved quote asset, then a base-side match, then higher liquidity. That choice can differ from the discovery pool. The liquidity-provider (LP) ownership check uses the evaluated pool. The [vault liquidity total](lib/proof/token-headline.mjs) can span several pools. Compare addresses and check the scope of each figure before quoting it.
+
+For a reproducible comparison, read `mint` and `pool` from the selected entry in `/api/trending-example` → `picks`. Compare them with `mint` and `pool` from `/api/mint-market-snapshot?mint=<mint>` when it returns a market. The mint must match. Record both pool addresses and observation times if they differ. [The two-pool test](tests/verdict-liquidity-parity.test.mjs) demonstrates this case.
 
 ## How Solana is used
 
@@ -48,10 +60,10 @@ CoinGecko Analyst powers the Solana one-hour trending list and the exact-pool ma
 | `getAccountInfo` on the mint | Mint authority, freeze authority, Token-2022 extensions | Finalized |
 | `getTokenLargestAccounts` | Top token-account share of supply | Same finalized slot as the mint |
 | `getAccountInfo` on Raydium AMM v4, Raydium CPMM, or PumpSwap | LP mint, then burned, locked, or withdrawable | Finalized |
-| Raydium CLMM, Orca Whirlpool, Meteora DLMM | "Concentrated-liquidity pool (NFT positions)"; "LP lock status not read for concentrated-liquidity pools" | Finalized account owner |
+| Raydium CLMM, Orca Whirlpool, Meteora DLMM | Concentrated-liquidity positions use NFTs. LP lock status stays unchecked. | Finalized account owner |
 | `getTransaction` / indexed history | Launch slot, opening buys, creator balance | Finalized, 7-day window for the early-block signal |
 
-A funding link is an observed signed transfer. It is not an identity, common control, or a claim that the SOL paid for the buy.
+A funding link documents an observed signed transfer. It cannot establish identity, common control or which SOL paid for the buy.
 
 The scanner reads the mint account and, when the slots match, the largest token accounts. A bounded index of finalized transactions supplies mint creation, opening buys, and later sales or balance decreases, each tied to a signature. Sampled amounts use integer token balances.
 
@@ -61,20 +73,17 @@ The final `getMultipleAccounts` read takes the pool, LP mint, both vaults, any r
 
 ## What's new
 
-Proof of Touch existed before this window. Since Dec 1, 2026, the new, clearly separate work is a signed-out public investigation and a read-only wallet health briefing.
+Since Dec 1, 2026, the new investigation flow has connected signed-out Solana discovery, a check of the exact mint, finalized launch observations and receipts that another reader can reopen. CoinGecko supplies attributed market context when available. Solana account and transaction evidence supports the chain findings.
 
-The lead feature is the briefing. Connect a Solana wallet (Wallet Standard reads the public key only) or paste an address at `/wallet`. You get a security briefing on the tokens you hold and on the wallet itself: holdings that need attention, leftover approvals, and current close-authority flags on legacy SPL and Token-2022 accounts. Where a finding cites an account or transaction, the page includes an Evidence link. The app does not custody keys. A health check does not ask the wallet to sign. An optional approval revoke is unsigned by the app; only the owner wallet can sign it. A holding is marked clear only when its mint check has no avoid or caution finding and a pool liquidity figure was read. A mint whose authorities are clear without that liquidity figure, and any mint the read missed, stays in the "not checked" count.
+A separate [wallet health briefing](https://proofoftouch.com/wallet) accepts a public address. It checks holdings, delegate approvals and close authorities without a signature. An optional approval removal is a separate wallet action. The Pro scanner, account features and checkout are outside the signed-out walkthrough.
 
-Your first 3 health checks each day are on us. The Scanner is part of Pro.
-
-You can also paste a mint, or open a trending pool, and get a plain token reading. CoinGecko supplies the trending row when CoinGecko served it. Exact-mint posts can show the claim beside the chain observation, labeled "Project says" and "Chain shows", with a link to the post and a link to the chain observation when that read has one. When both clocks exist, the page can show when the post landed relative to the sampled opening buys. A saved launch observation can be reopened without another provider read.
-
-CoinGecko data is a core, labeled source for discovery, market context, and listing checks. It does not decide the on-chain reading. Figures served from CoinGecko are credited "Data by CoinGecko API" and link to https://www.coingecko.com/en/api. A public GeckoTerminal response is credited "On-chain data provided by GeckoTerminal" and links to https://www.geckoterminal.com.
+<details>
+<summary>Change history through the documented source export</summary>
 
 | Date (AKST) | What landed |
 | --- | --- |
 | 2026-12-02 | No-wallet mint check and a no-login public alpha (`#4`, `#6`) |
-| 2026-12-02 | CoinGecko discovery board, exact-pool continuity into the token page, holder concentration, bounded exact-mint X mentions (`#10`–`#13`) |
+| 2026-12-02 | CoinGecko discovery board, exact-mint navigation into the token page, holder concentration, bounded exact-mint X mentions (`#10`–`#13`) |
 | 2026-12-02 | Finalized launch observations (mint creation, sampled opening buys, later sampled movement) and a snapshot you can reopen (`#14`, `#17`) |
 | 2026-12-02 | Plain token reading, evidence links, LP and Token-2022 checks, PumpSwap and Raydium CPMM, public `/api/health`, share cards, market depth, Token Info, and name or ticker search (`#20`, `#23`) |
 | 2026-12-02 | Claim vs chain, and post timing vs sampled opening buys (`#21`) |
@@ -92,41 +101,63 @@ CoinGecko data is a core, labeled source for discovery, market context, and list
 | 2026-12-12 | CoinGecko Pro serves pool reads before the public GeckoTerminal and DEX Screener backups. Liquidity timestamps are separate, and the stale example is gone (`#136`, `#138`). Live check, receipt, and methodology fixes (`#140`). Grey wallet holdings, and outlier pool prices are rejected (`#142`). The CoinGecko Analyst daily cap is 20,000 calls, with an `analystBudget` health check and 429 handling, so a spent budget cannot hide a CoinGecko Pro outage (`#146`, `#149`). Home, verdict, and scanner are one full-width terminal screen (`#144`, `#148`). Public "Connect wallet" buttons open the Wallet Standard picker, and it stays open across a stale close (`#151`, `#153`). The verdict and liquidity reading now match across `/?mint=`, `/t/`, and `/receipt/`. `/api/token-search` returns Solana results only. A fresh clone builds without a hosting file. The Pro `/wallet` page shows the right plan copy (`#156`). |
 | 2026-12-12 | False "Not checked" tiles fixed, and a live creator balance is scored instead (`#158`, `#160`). Scanner columns aligned, early 24h volume kept, and a false wallet "Not checked" dropped (`#162`). One-click share receipt cards for token and wallet verdicts (`#164`). LP shares calculated from pool redemption supply on PumpSwap and Raydium (`#167`). Token page layout redesigned (`#165`). Price chart stretched to full height on desktop, with six timeframes: 1m, 15m, 1hr, 4hr, 24hr, and w (`#169`). Sign in with any Solana wallet while keeping X linked (`#170`, `#175`). Solana wallet actions reviewed before signing, and checkout submissions verified (`#171`). Released as `b44152c6` (`#176`). |
 
-From Dec 6 through Dec 12, sign-in is X or a Solana wallet, the two can be linked, and checkout is USDC or SOL. The Scanner is part of Pro. Starter is the included plan. Terms and Privacy are published. CoinGecko API credits link to the CoinGecko API page.
-
-Other earlier code in the repository is not part of this submission slice.
+</details>
 
 ## Run locally
 
-Node.js must match `package.json`. Install with the pinned pnpm. `POT_COINGECKO_PRO_KEY` enables Analyst reads. `POT_X_BEARER_TOKEN` is optional and only needed for the X check. `POT_HEALTH_TOKEN` unlocks the detailed health body.
+Use Node.js 24 with Corepack and the pnpm version pinned in [package.json](package.json). The regular test suite needs Chrome or Chromium. On Linux it checks common installation paths. Elsewhere, set `CHROME_PATH` to the full path of the browser executable before testing.
+
+From a clean checkout in a POSIX shell, install, test and build the app. The tests use fixtures and do not require live API keys.
 
 ```sh
 corepack enable
 pnpm install --frozen-lockfile
 pnpm test
 pnpm build
-pnpm exec wrangler dev --local --config wrangler.example.json --ip 127.0.0.1 --port 8787
 ```
 
-Open `http://127.0.0.1:8787/`. `wrangler.example.json` uses a placeholder database id, not a live account.
+Prepare the built Worker and initialize its local D1 database. The helper uses the example database ID, enables public demo mode, generates a local rate-limit salt and disables scheduled jobs. It writes only to the ignored `dist/server/wrangler.local.json`. Run the helper again after each build.
 
-Copy [.env.example](.env.example) for local names. Hosted values belong in the host secret manager or `.dev.vars`, never in git. Without a provider credential, that source shows `source unavailable`. The test suite does not need live keys.
+```sh
+node scripts/prepare-local-demo.mjs
+export WRANGLER_SEND_METRICS=false
+pnpm exec wrangler d1 migrations apply DB --local --config dist/server/wrangler.local.json --persist-to .wrangler/state
+pnpm exec wrangler dev --local --config dist/server/wrangler.local.json --persist-to .wrangler/state --ip 127.0.0.1 --port 8787
+```
+
+Open [the local demo](http://127.0.0.1:8787/) and look for **Trending on Solana**. The server runs locally, but the interactive page can request live provider data. A fresh local database has no hosted receipts. Public fallback data and missing observations are expected when providers are unavailable.
+
+See [.env.example](.env.example) for configuration names. The local demo needs no hosted credentials. Keep any optional development values outside version control.
 
 | Variable | Role |
 | --- | --- |
 | `POT_RPC_URL` | Solana endpoint. Launch receipts need finalized address history. |
-| `POT_COINGECKO_DEMO_KEY` or `POT_COINGECKO_PRO_KEY` | CoinGecko market and trending reads. One key is enough. |
+| `POT_COINGECKO_PRO_KEY` | Enables Analyst reads for trending pools and market snapshots. A Demo key does not enable Analyst endpoints. |
 | `POT_X_BEARER_TOKEN` | Optional exact-mint X search. |
 | `POT_XAI_API_KEY` and `POT_GROK_MODEL` | Optional explanation. Both must be set or the page uses the deterministic template. |
 | `POT_RATE_SALT` | 16–128 printable ASCII characters, no spaces. Per-IP counters are hashed with this salt. A missing salt fails closed. Rotating it resets those caps. |
 | `POT_HEALTH_TOKEN` | Optional bearer for the detailed `GET /api/health` body. 16–128 printable ASCII characters, no spaces. |
 | `POT_SUPPORT_READ_TOKEN` | Bearer for `GET /api/support/queue` and staff notes. 16–128 printable ASCII characters, no spaces. A missing token fails closed. Do not commit a value. |
 
-To verify a downloaded receipt: `node scripts/verify-launch-receipt.mjs proof-of-touch-launch-receipt.json`. The hash checks the saved payload.
+## Receipts
+
+| Link | What you can check |
+| --- | --- |
+| `/receipt/<mint>` | The latest stored verdict for the mint. This can change after another check. |
+| `/receipt/<mint>?snapshot=<sha>` | The dated verdict saved with **Save dated receipt**. Reopen this full link to compare the reading, time and evidence. |
+| `/launch-receipt?report=<id>` | A separate saved launch sample. Check the mint, capture time, transaction links and coverage, then use **Download receipt JSON**. This archive excludes market observations, X posts and separately requested funding lookups. |
+
+From the repository root, verify a downloaded **launch** receipt offline. Replace the filename with the path to your download.
+
+```sh
+node scripts/verify-launch-receipt.mjs proof-of-touch-launch-receipt.json
+```
+
+Compare the printed SHA-256 with the original report ID. The digest verifies the saved payload. Use the linked Solana transactions to check the observations. A missing launch record or an empty sample cannot establish that no buys occurred.
 
 ## Pages and caps
 
-`/t/<mint>` and `/?mint=<mint>` open the same investigation. `/receipt/<mint>` shows the latest saved evidence. **Save dated receipt** pins that reading at `/receipt/<mint>?snapshot=<sha>`. The 1200×630 PNG at `/api/share-card?mint=<mint>&v=<sha>` uses the same snapshot. An image URL without a hash uses the latest stored evidence and returns a neutral preview if none is available. Image requests do not start provider reads.
+`/t/<mint>` and `/?mint=<mint>` open the same investigation. The 1200×630 PNG at `/api/share-card?mint=<mint>&v=<sha>` uses the dated verdict snapshot. An image URL without a hash uses the latest stored evidence and returns a neutral preview if none is available. Image requests do not start provider reads.
 
 The **Check X mentions** button makes a same-origin `POST /api/mint-x-mentions?mint=<mint>`. A GET reads only the existing short-lived cache, if available. A signed-out mint check can reuse a shared minute-old observation without spending a fresh-scan slot.
 
